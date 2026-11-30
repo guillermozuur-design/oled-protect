@@ -313,6 +313,68 @@
                         </ScrollViewer>
                     </TabItem>
 
+                    <!-- ===== TV ===== -->
+                    <TabItem Header="TV" Tag="&#xEC15;">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button x:Name="TvSwitchButton" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Naar TV"
+                                                    MinWidth="150" Click="TvSwitch_Click" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <StackPanel>
+                                                <TextBlock Text="Wisselen naar de tv" Style="{StaticResource CardTitle}" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <Ellipse x:Name="TvStatusDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource SecondaryForegroundColor}" />
+                                                    <TextBlock x:Name="TvStatusText" FontSize="13.5" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource SecondaryForegroundColor}"
+                                                               Text="Tv niet aangesloten" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource CardText}" Margin="0,10,0,0"
+                                                   Text="Eén klik zet de monitoren uit en de tv aan, en terug brengt je monitoren precies zoals ze stonden." />
+                                        <TextBlock x:Name="TvResultText" Style="{StaticResource CardText}" Margin="0,8,0,0" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <ComboBox x:Name="TvScreenBox" AutomationProperties.Name="Welk scherm is de tv" DockPanel.Dock="Right" Width="260" Height="32" FontSize="13.5"
+                                                  VerticalAlignment="Center" DisplayMemberPath="Label" SelectionChanged="TvScreenBox_SelectionChanged" />
+                                        <StackPanel>
+                                            <TextBlock Text="Welk scherm is de tv" Style="{StaticResource CardTitle}" />
+                                            <TextBlock x:Name="TvScreenStatus" Style="{StaticResource CardText}"
+                                                       Text="Automatisch: het aangesloten scherm dat uit staat. Staan alle schermen aan, kies hier eenmalig de tv." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ComboBox x:Name="TvResolutionBox" AutomationProperties.Name="Resolutie van de tv" Width="140" Height="32" FontSize="13.5"
+                                                      DisplayMemberPath="ResolutionText" SelectionChanged="TvResolutionBox_SelectionChanged" />
+                                            <ComboBox x:Name="TvHzBox" AutomationProperties.Name="Verversing van de tv in Hz" Width="90" Height="32" FontSize="13.5" Margin="10,0,0,0"
+                                                      SelectionChanged="TvHzBox_SelectionChanged">
+                                                <!-- A template (not ItemStringFormat), so the closed field shows "60 Hz" too. -->
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding StringFormat={}{0} Hz}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Resolutie en Hz op de tv" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Style="{StaticResource CardText}"
+                                                       Text="Meer dan 60 Hz in 4K vraagt een Ultra High Speed HDMI-kabel." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
                     <!-- ===== Algemeen ===== -->
                     <TabItem Header="Algemeen" Tag="&#xE713;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">

@@ -23,6 +23,7 @@ using OledProtect.Features.MonitorState.Services;
 using OledProtect.Features.MonitorState.Services.Interfaces;
 using OledProtect.Features.Sky;
 using OledProtect.Features.TaskbarDim;
+using OledProtect.Features.TvSwitch;
 using OledProtect.Features.UserSettings.Commands;
 using OledProtect.Features.UserSettings.Handlers;
 using OledProtect.Features.UserSettings.Services;
@@ -100,6 +101,9 @@ namespace OledProtect.Infrastructure.Hosting
             .AddSingleton<IWorkModeService, WorkModeService>()
             .AddSingleton<GlobalHotkeyService>()
             .AddSingleton<TaskbarDimmer>()
+            .AddSingleton<IDisplayTopology, DisplayTopology>()
+            .AddSingleton<ITvSwitchConfirmation, TvSwitchConfirmation>()
+            .AddSingleton<TvSwitcher>()
             .AddSingleton<ScreensaverPreview>()
             .AddSingleton<IApplicationOrchestrator, ApplicationOrchestrator>();
 
@@ -109,6 +113,7 @@ namespace OledProtect.Infrastructure.Hosting
             .AddSingleton<GlobalBrightnessSchedule>()
             .AddSingleton<KeepAwakeAppsSettings>()
             .AddSingleton<TaskbarDimSettings>()
+            .AddSingleton<TvSwitchSettings>()
             .AddSingleton<PanoramaSettings>()
             .AddSingleton<FlightsSettings>();
 

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using OledProtect.Features.TaskbarDim;
+using OledProtect.Features.TvSwitch;
 using OledProtect.Infrastructure.Helpers;
 using OledProtect.Infrastructure.Hosting.Interfaces;
 using OledProtect.Infrastructure.Runtime;
@@ -37,6 +38,7 @@ namespace OledProtect.Infrastructure.Hosting
         private IMainWindowService? _mainWindow;
         private IUnsavedSettingsService? _pendingEdits;
         private ITrayIconService? _trayIcon;
+        private TvSwitcher? _tvSwitcher;
         private int _stopping;
 
         public void Initialize()
@@ -52,6 +54,7 @@ namespace OledProtect.Infrastructure.Hosting
                 Continue(() => (_mainWindow = Resolve<IMainWindowService>()).SetupMainWindow()),
                 Continue(AttachTrayIcon),
                 Continue(() => Resolve<TaskbarDimmer>().Start()), // does nothing while the option is off
+                Continue(() => (_tvSwitcher = Resolve<TvSwitcher>()).Start()), // watches which screens are there
                 Continue(() => _gate!.SetShowMainWindowAction(BringUpMainWindow)),
             ];
 
@@ -148,6 +151,10 @@ namespace OledProtect.Infrastructure.Hosting
         // pumps messages, so waiting for it on this thread could hang. A second copy never had an engine.
         private void BringScreensBack()
         {
+            // An unconfirmed switch to the TV goes back to the monitors first: the TV may be showing nothing.
+            if (_tvSwitcher is { } tv && !Task.Run(tv.BackToMonitorsIfUnconfirmed).Wait(ScreenRestoreLimit))
+                Log.Warning("Monitors not back from the TV within {Limit}; quitting anyway.", ScreenRestoreLimit);
+
             if (_engine is null)
                 return;
 

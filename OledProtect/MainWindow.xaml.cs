@@ -5,6 +5,7 @@ using OledProtect.Features.MonitorBlackout.Models;
 using OledProtect.Features.MonitorIdleDetection.Services;
 using OledProtect.Features.MonitorInformation.Services.Interfaces;
 using OledProtect.Features.Sky;
+using OledProtect.Features.TvSwitch;
 using OledProtect.Features.UserSettings.Services.Interfaces;
 using OledProtect.Features.WorkMode.Services;
 using OledProtect.Infrastructure.Helpers;
@@ -19,9 +20,9 @@ using System.Windows.Threading;
 
 namespace OledProtect
 {
-    // The settings window: a personal header (current state, work-mode button) and four tabs — Schermen
-    // (per-screen settings), Sterrenhemel (live preview, bezel gap), Vliegtuigen (pin, radius, live preview)
-    // and Algemeen (hotkey, general timer, apps, start with Windows). Screen settings are saved automatically
+    // The settings window: a personal header (current state, work-mode button) and five tabs — Schermen
+    // (per-screen settings), Sterrenhemel (live preview, bezel gap), Vliegtuigen (pin, radius, live preview),
+    // TV (switch to the TV and back, which screen, mode) and Algemeen (hotkey, general timer, apps, start with Windows). Screen settings are saved automatically
     // as soon as they are valid. The window has no system frame; the title bar below is drawn in XAML.
     public partial class MainWindow
     {
@@ -36,6 +37,7 @@ namespace OledProtect
         private readonly FlightsSettings _flights;
         private readonly GlobalBrightnessSchedule _brightnessSchedule;
         private readonly OledProtect.Features.TaskbarDim.TaskbarDimSettings _taskbarDim;
+        private readonly TvSwitcher _tv;
         private FlightsView? _flightsPreview;
         private readonly DispatcherTimer _headerTimer;
         private readonly DispatcherTimer _autoSaveTimer;
@@ -43,13 +45,17 @@ namespace OledProtect
         public MainWindow(GlobalHotkeyService hotkeyService, PanoramaSettings panorama, IMonitorInfoManager monitorInfoManager,
                           GlobalIdleSettings globalIdle, IWorkModeService workMode, IMonitorSettingsFileService settingsFile,
                           ScreensaverPreview preview, KeepAwakeAppsSettings keepAwakeApps, FlightsSettings flights,
-                          GlobalBrightnessSchedule brightnessSchedule, OledProtect.Features.TaskbarDim.TaskbarDimSettings taskbarDim)
+                          GlobalBrightnessSchedule brightnessSchedule, OledProtect.Features.TaskbarDim.TaskbarDimSettings taskbarDim,
+                          TvSwitcher tv)
         {
             _keepAwakeApps = keepAwakeApps;
             _flights = flights;
             _brightnessSchedule = brightnessSchedule;
             _taskbarDim = taskbarDim;
+            _tv = tv;
             InitializeComponent();
+            ShowTv();
+            _tv.StateChanged += ShowTv;
             TaskbarDimCheck.IsChecked = _taskbarDim.Enabled;
             ScheduleCard.DataContext = new UI.ViewModels.BrightnessScheduleEditorViewModel(_brightnessSchedule);
             _hotkeyService = hotkeyService;
@@ -380,6 +386,107 @@ namespace OledProtect
                 (_, _) => { _sceneDebounce!.Stop(); _flights.SetSceneSeconds((int)SceneSlider.Value); }, Dispatcher);
             _sceneDebounce.Stop();
             _sceneDebounce.Start();
+        }
+
+        // ================= TV tab =================
+
+        private bool _showingTv; // true while ShowTv fills the dropdowns (their SelectionChanged is not the user)
+        private (bool OnTv, bool TvAvailable) _tvResultState; // when TvResultText was shown
+
+        /// <summary>Shows what TvSwitcher knows now: status, button, the screen that is the TV and its mode.</summary>
+        private void ShowTv()
+        {
+            _showingTv = true;
+            try
+            {
+                var tv = _tv.Tv;
+                bool onTv = _tv.OnTv;
+
+                // A message from an earlier switch no longer fits once the TV comes or goes, or the screens switch.
+                var state = (onTv, tv is not null);
+                if (state != _tvResultState) TvResultText.Visibility = Visibility.Collapsed;
+
+                TvStatusText.Text = _tv.IsBusy ? "Bezig met wisselen…"
+                    : onTv ? $"Nu op de tv: {_tv.TvName}"
+                    : tv is not null ? $"Tv gevonden: {tv.Label}"
+                    : _tv.TvName is { Length: > 0 } name ? $"Tv niet aangesloten ({name})"
+                    : "Tv niet aangesloten";
+                TvStatusDot.Fill = (Brush)FindResource(onTv ? "StarGoldBrush" : tv is not null ? "AccentColorBrush" : "SecondaryForegroundColor");
+                TvSwitchButton.Content = onTv ? "Naar monitoren" : "Naar TV";
+                TvSwitchButton.IsEnabled = onTv ? _tv.CanSwitchToMonitors : _tv.CanSwitchToTv;
+
+                ShowTvScreens(tv, onTv);
+
+                var mode = _tv.Mode;
+                var choices = TvSwitchPlanner.ChoicesWith(_tv.ModeChoices, mode);
+                var resolutions = TvSwitchPlanner.Resolutions(choices);
+                SetItems(TvResolutionBox, resolutions);
+                TvResolutionBox.SelectedItem = resolutions.FirstOrDefault(r => r.Width == mode.Width && r.Height == mode.Height);
+                SetItems(TvHzBox, TvSwitchPlanner.RefreshRates(choices, mode.Width, mode.Height));
+                TvHzBox.SelectedItem = mode.Hz;
+                TvResolutionBox.IsEnabled = TvHzBox.IsEnabled = !_tv.IsBusy;
+            }
+            finally
+            {
+                _showingTv = false;
+            }
+        }
+
+        /// <summary>
+        /// "Which screen is the TV": first "Automatisch", then the screens that can be the TV. A chosen TV that is
+        /// not plugged in stays visible as itself. Locked while on the TV or switching.
+        /// </summary>
+        private void ShowTvScreens(DisplayTarget? tv, bool onTv)
+        {
+            string? chosen = _tv.ChosenTvPath;
+            var auto = new DisplayTarget("", tv is not null && chosen is null ? $"Automatisch ({tv.Name})" : "Automatisch", false, "");
+            var items = new List<DisplayTarget> { auto };
+            if (chosen is not null && tv is null)
+                items.Add(new DisplayTarget(chosen, _tv.TvName ?? "Tv", false, "niet aangesloten"));
+            items.AddRange(_tv.TvCandidates);
+
+            SetItems(TvScreenBox, items);
+            TvScreenBox.SelectedItem = chosen is null ? auto : items.FirstOrDefault(s => s.Is(chosen));
+            TvScreenBox.IsEnabled = !_tv.IsBusy && !onTv;
+        }
+
+        /// <summary>Replaces a dropdown's list only when it changed, so an open list is not closed for nothing.</summary>
+        private static void SetItems<T>(ComboBox box, IReadOnlyList<T> items)
+        {
+            if (box.ItemsSource is IEnumerable<T> shown && shown.SequenceEqual(items)) return;
+            box.ItemsSource = items;
+        }
+
+        private async void TvSwitch_Click(object sender, RoutedEventArgs e)
+        {
+            TvResultText.Visibility = Visibility.Collapsed;
+            var result = await (_tv.OnTv ? _tv.SwitchToMonitorsAsync() : _tv.SwitchToTvAsync());
+            if (string.IsNullOrEmpty(result.Message)) return;
+            _tvResultState = (_tv.OnTv, _tv.TvAvailable);
+            TvResultText.Text = result.Message;
+            TvResultText.Foreground = (Brush)FindResource(result.Success ? "SecondaryForegroundColor" : "DestructiveColorBrush");
+            TvResultText.Visibility = Visibility.Visible;
+        }
+
+        private void TvScreenBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_showingTv || TvScreenBox.SelectedItem is not DisplayTarget screen) return;
+            if (screen.Is(_tv.ChosenTvPath)) return; // already the TV (also the "niet aangesloten" entry)
+            _tv.ChooseTv(screen.DevicePath.Length == 0 ? null : screen.DevicePath);
+        }
+
+        private void TvResolutionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_showingTv || TvResolutionBox.SelectedItem is not TvMode resolution) return;
+            var choices = TvSwitchPlanner.ChoicesWith(_tv.ModeChoices, _tv.Mode);
+            if (TvSwitchPlanner.ModeFor(choices, resolution.Width, resolution.Height, _tv.Mode.Hz) is { } mode)
+                _tv.ChooseMode(mode);
+        }
+
+        private void TvHzBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_showingTv || TvHzBox.SelectedItem is not int hz) return;
+            _tv.ChooseMode(_tv.Mode with { Hz = hz });
         }
 
         // ================= Algemeen tab =================

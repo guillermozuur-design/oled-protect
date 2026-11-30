@@ -3,6 +3,7 @@ using OledProtect.Features.BrightnessSchedule.Services;
 using OledProtect.Features.MonitorBlackout.Models;
 using OledProtect.Features.MonitorInformation.Services.Interfaces;
 using OledProtect.Features.Sky;
+using OledProtect.Features.TvSwitch;
 using OledProtect.Features.WorkMode.Services;
 using OledProtect.Infrastructure.Helpers;
 using OledProtect.UI.Services.Interfaces;
@@ -18,7 +19,8 @@ namespace OledProtect.UI.Services
     //  - a single click (or the global hotkey) opens the quick panel on the screen under the mouse,
     //  - a double click opens the settings window,
     //  - the right-click menu has work mode, previews, settings, autostart and exit,
-    //  - icon and tooltip follow the work mode (pause badge, "tot HH:mm").
+    //  - icon and tooltip follow the work mode (pause badge, "tot HH:mm"),
+    //  - messages from switching to the TV show as a balloon.
     public class TrayIconService : ITrayIconService
     {
         private const string AppName = "OLED Protect";
@@ -28,6 +30,7 @@ namespace OledProtect.UI.Services
         private readonly GlobalHotkeyService _hotkey;
         private readonly ScreensaverPreview _preview;
         private readonly ManualBrightnessService? _brightness;
+        private readonly TvSwitcher? _tv;
 
         private TaskbarIcon? _tray;
         private MenuItem? _workModeToggle;
@@ -40,13 +43,14 @@ namespace OledProtect.UI.Services
         // PanoramaSettings is not used here, but stays a dependency so the DI registration is unchanged.
         public TrayIconService(IWorkModeService workModeService, IMonitorInfoManager monitorInfoManager, GlobalHotkeyService hotkeyService,
                                PanoramaSettings panorama, ScreensaverPreview preview,
-                               ManualBrightnessService? brightness = null)
+                               ManualBrightnessService? brightness = null, TvSwitcher? tvSwitcher = null)
         {
             _workMode = workModeService;
             _monitors = monitorInfoManager;
             _hotkey = hotkeyService;
             _preview = preview;
             _brightness = brightness;
+            _tv = tvSwitcher;
         }
 
         public void Initialize(Action openSettings, Action quit)
@@ -76,6 +80,7 @@ namespace OledProtect.UI.Services
             _hotkey.Changed += HotkeyChanged;
             _hotkey.Register();
             _workMode.Changed += WorkModeChanged;
+            if (_tv is not null) _tv.Notice += TvNotice;
 
             Refresh(_workMode.IsEnabled, announce: false);
         }
@@ -83,6 +88,7 @@ namespace OledProtect.UI.Services
         public void Dispose()
         {
             _workMode.Changed -= WorkModeChanged;
+            if (_tv is not null) _tv.Notice -= TvNotice;
             _hotkey.Pressed -= HotkeyPressed;
             _hotkey.Changed -= HotkeyChanged;
             _hotkey.Dispose();
@@ -169,7 +175,8 @@ namespace OledProtect.UI.Services
                 screen.Bounds,
                 _hotkey.HoldKey,
                 QuickPanelHint(_hotkey.HotkeyText),
-                _brightness);
+                _brightness,
+                _tv);
             _panel.Closed += (_, _) => _panel = null;
             _panel.Show();
         }
@@ -217,6 +224,12 @@ namespace OledProtect.UI.Services
             else
                 _tray.ShowBalloonTip("Werkmodus uit", "Inbrandbescherming is weer actief.", BalloonIcon.Info);
         }
+
+        // ---- TV switch feedback ----
+
+        // A switch that failed or a mode the TV refused (raised on the UI thread). A balloon, because the
+        // switch usually starts from the quick panel and the settings window may be closed.
+        private void TvNotice(string message) => _tray?.ShowBalloonTip("Wisselen naar de tv", message, BalloonIcon.Info);
 
         // ---- Win32 ----
 

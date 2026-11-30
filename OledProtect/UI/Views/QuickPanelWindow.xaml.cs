@@ -1,4 +1,5 @@
 using OledProtect.Features.BrightnessSchedule.Services;
+using OledProtect.Features.TvSwitch;
 using OledProtect.Features.WorkMode.Services;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -40,6 +41,7 @@ namespace OledProtect.UI.Views
         private readonly Action _previewScreensaver;
         private readonly Action _previewFlights;
         private readonly ManualBrightnessService? _brightness;
+        private readonly TvSwitcher? _tv;
         private TextBlock? _brightnessValue;
         private Border? _brightnessFill;
         private MouseHook? _mouseHook;
@@ -58,10 +60,11 @@ namespace OledProtect.UI.Views
         /// <param name="holdKey">Virtual key of the modifier held with the hotkey (e.g. VK_MENU for Alt).</param>
         /// <param name="hint">Short usage hint shown at the bottom.</param>
         public QuickPanelWindow(IWorkModeService workMode, Action openApp, Action previewScreensaver, Action previewFlights, Rect monitorBounds,
-                                int holdKey, string hint, ManualBrightnessService? brightness = null)
+                                int holdKey, string hint, ManualBrightnessService? brightness = null, TvSwitcher? tv = null)
         {
             InitializeComponent();
             _brightness = brightness;
+            _tv = tv;
             _workMode = workMode;
             _openApp = openApp;
             _previewScreensaver = previewScreensaver;
@@ -100,6 +103,12 @@ namespace OledProtect.UI.Views
                 new("", "Sterrenzicht", false, _previewScreensaver),
                 new("", "Vliegtuigradar", false, _previewFlights),
             };
+            // One switch: to the TV while it is plugged in, back to the monitors while on it. One TV icon for
+            // both, so it never looks like the work mode row.
+            if (_tv is { } tv && (tv.TvAvailable || tv.OnTv))
+                _options.Add(tv.OnTv
+                    ? new("", "Monitoren", false, () => _ = tv.SwitchToMonitorsAsync())
+                    : new("", "TV", false, () => _ = tv.SwitchToTvAsync()));
             if (_brightness != null)
                 _options.Add(new("", "Helderheid", false, () => { }, IsBrightness: true));
             _options.Add(new("", "Instellingen", false, _openApp));

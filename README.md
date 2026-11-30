@@ -46,6 +46,9 @@ Beide screensavers lopen over twee schermen naast elkaar als **één panorama**,
 - **Taakbalk dimmen**: staat de muis 5 seconden niet bij de taakbalk, dan wordt die donkerder; je klikt er gewoon
   doorheen. Ga je met de muis naar een taakbalk, dan lichten ze op alle schermen tegelijk op en worden ze ook
   samen weer donker.
+- **Wisselen naar TV**: met één klik (snelmenu of het tabblad TV) gaan de monitoren uit en wordt de tv het enige
+  scherm, standaard op 3840 × 2160 @ 60 Hz; met één klik komen precies je monitoren terug. Bevestig je het beeld op
+  de tv niet binnen 15 seconden, dan gaan de monitoren vanzelf weer aan.
 - **Alle schermen uit als je weg bent**, behalve het scherm waarop een video speelt.
 - **Apps die het scherm aan houden**: zolang zo'n app openstaat (VLC, Netflix, OBS, Zoom, Teams of een eigen keuze)
   blijft het scherm waarop hij staat aan, of alle schermen.
@@ -109,6 +112,7 @@ De sterrendata komt uit [d3-celestial](https://github.com/ofrohn/d3-celestial/tr
 | Sterrenhemel | `OledProtect/Features/Sky/` |
 | Vliegtuigen en rondreis | `OledProtect/Features/Flights/` |
 | Taakbalk dimmen | `OledProtect/Features/TaskbarDim/` |
+| Wisselen naar TV | `OledProtect/Features/TvSwitch/` |
 | Werkmodus en sneltoets | `OledProtect/Features/WorkMode/` |
 | Apps die het scherm aan houden | `OledProtect/Features/KeepAwakeApps/` |
 | Instellingen opslaan | `OledProtect/Storage/`, `Features/UserSettings/` |
