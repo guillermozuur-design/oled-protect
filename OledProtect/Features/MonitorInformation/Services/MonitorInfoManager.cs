@@ -90,6 +90,17 @@ namespace OledProtect.Features.MonitorInformation.Services
                 try
                 {
                     IReadOnlyList<MonitorInfo> list = await Task.Run(ProbeAll).ConfigureAwait(false);
+
+                    // An empty list is a moment, not a state: while panels wake from standby Windows can briefly
+                    // show a screen without a hardware ID. Caching it would leave every screen "not connected"
+                    // until a manual refresh, because the layout then returns to the one already known and no
+                    // new scan is asked for. So it is handed out but not kept; the next request probes again.
+                    if (list.Count == 0)
+                    {
+                        Log.Warning("Probe found no usable screens; not kept, the next request probes again.");
+                        return list;
+                    }
+
                     _snapshot = new Snapshot(list, generation);
                     return list;
                 }

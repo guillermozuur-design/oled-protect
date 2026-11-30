@@ -52,6 +52,24 @@ namespace OledProtect.Tests.Features.MonitorDimming.Services
         }
 
         [Fact]
+        public async Task Empty_probe_while_screens_wake_is_not_kept()
+        {
+            // 28-11: after a night in standby Windows briefly listed a screen without a hardware ID. The rescan
+            // found nothing, that empty list was cached, and every blackout said "not connected" all day.
+            var before = await _cache.GetCurrentMonitorsAsync();
+            _windows.Ids = [""];
+
+            var waking = await _cache.RefreshMonitorsAsync();
+            _windows.Ids = ["GSM-1"];
+            var later = await _cache.GetCurrentMonitorsAsync();
+
+            Assert.Single(before);
+            Assert.Empty(waking);
+            Assert.Equal(["GSM-1"], later.Select(m => m.HardwareId));
+            Assert.Equal(3, _windows.Listings);
+        }
+
+        [Fact]
         public async Task Refresh_probes_again_and_becomes_the_cached_list()
         {
             var before = await _cache.GetCurrentMonitorsAsync();
