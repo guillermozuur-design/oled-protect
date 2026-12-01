@@ -23,6 +23,7 @@ namespace OledProtect.Features.MonitorDimming.Services
         private readonly IDdcCiAccess _ddc;
         private readonly IOriginalBrightnessStore _memory;
         private readonly BrightnessFadeOptions _glide;
+        private readonly IBrightnessOverride? _override;
 
         // Per panel: the last queued request. A new request starts once that one has finished, however it ended.
         private readonly Dictionary<string, Task> _queueTails = new(StringComparer.Ordinal);
@@ -31,12 +32,14 @@ namespace OledProtect.Features.MonitorDimming.Services
             IMonitorInfoManager monitorInfoManager,
             IDdcCiAccess bus,
             IOriginalBrightnessStore originalBrightnessStore,
-            BrightnessFadeOptions? fadeOptions = null)
+            BrightnessFadeOptions? fadeOptions = null,
+            IBrightnessOverride? brightnessOverride = null)
         {
             _screens = monitorInfoManager;
             _ddc = bus;
             _memory = originalBrightnessStore;
             _glide = fadeOptions ?? BrightnessFadeOptions.None;
+            _override = brightnessOverride;
         }
 
         public Task DimMonitorAsync(string? hardwareId, int percent)
@@ -65,11 +68,17 @@ namespace OledProtect.Features.MonitorDimming.Services
         /// A dimmed (or blacked-out) panel is left dark; only the level it returns to is moved to the schedule's value.
         /// </summary>
         public Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent) =>
+            SetScheduledBrightnessAsync(hardwareId, percent, glide: true);
+
+        public Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent, bool glide) =>
             string.IsNullOrEmpty(hardwareId)
                 ? Task.FromResult(false)
-                : Enqueue(hardwareId, () => ScheduleNowAsync(hardwareId, percent));
+                : Enqueue(hardwareId, () => ScheduleNowAsync(hardwareId, percent, glide));
 
         public Dictionary<string, uint> GetDimmedMonitors() => _memory.GetAll();
+
+        public Task<T> RunOnPanelAsync<T>(string hardwareId, Func<T> work) =>
+            Enqueue(hardwareId, () => Task.FromResult(work()));
 
         // ===== The three requests (always running at the head of their panel's queue) =====
 
@@ -89,12 +98,18 @@ namespace OledProtect.Features.MonitorDimming.Services
 
             // Saved first: if the app dies mid-fade, the next start still knows where to go back to.
             _memory.RecordOriginal(id, startLevel);
-            return Glide(link, id, startLevel, goal);
+            return Glide(link, id, startLevel, goal, _glide.Steps);
         }
 
         private async Task<bool> WakeNowAsync(string id)
         {
             if (!_memory.TryGetOriginal(id, out uint savedLevel)) return false;
+
+            // A brightness that applies to this screen right now (Oogrust) wins over the level saved when it went dark.
+            if (_override?.OverridePercentFor(id) is int percent)
+            {
+                savedLevel = PanelUnits(await LocateAsync(id).ConfigureAwait(false), id, percent);
+            }
 
             bool confirmed = await WriteVerifiedAsync(id, savedLevel).ConfigureAwait(false);
 
@@ -103,7 +118,7 @@ namespace OledProtect.Features.MonitorDimming.Services
             return confirmed;
         }
 
-        private async Task<bool> ScheduleNowAsync(string id, int percent)
+        private async Task<bool> ScheduleNowAsync(string id, int percent, bool glide)
         {
             var screen = await LocateAsync(id).ConfigureAwait(false);
             uint goal = PanelUnits(screen, id, percent);
@@ -119,8 +134,9 @@ namespace OledProtect.Features.MonitorDimming.Services
             if (link?.GetBrightness() is not uint level) return false;
             if (level == goal) return true;
 
-            Log.Information("Schedule: moving {HardwareId} from level {Old} to {New}.", id, level, goal);
-            return Glide(link, id, level, goal);
+            // Oogrust writes in small steps of its own (glide off) and logs those itself, not once per step here.
+            if (glide) Log.Information("Schedule: moving {HardwareId} from level {Old} to {New}.", id, level, goal);
+            return Glide(link, id, level, goal, glide ? _glide.Steps : 1, quiet: !glide);
         }
 
         // ===== Write, read back, and try again =====
@@ -211,11 +227,11 @@ namespace OledProtect.Features.MonitorDimming.Services
             return units;
         }
 
-        // Moves the panel in _glide.Steps writes. The in-between levels are best effort (the first refusal skips
+        // Moves the panel in <steps> writes. The in-between levels are best effort (the first refusal skips
         // the rest of them); the goal itself is always written, and only its outcome counts.
-        private bool Glide(IDdcCiSession link, string id, uint from, uint to)
+        private bool Glide(IDdcCiSession link, string id, uint from, uint to, int steps, bool quiet = false)
         {
-            int stepCount = Math.Max(1, _glide.Steps);
+            int stepCount = Math.Max(1, steps);
             int inBetween = from == to ? 0 : stepCount - 1;
             double span = (double)to - from;
 
@@ -225,7 +241,8 @@ namespace OledProtect.Features.MonitorDimming.Services
             }
 
             bool landed = link.SetBrightness(to);
-            if (landed) Log.Information("{HardwareId} now at level {Level}.", id, to);
+            if (landed && quiet) Log.Debug("{HardwareId} now at level {Level}.", id, to);
+            else if (landed) Log.Information("{HardwareId} now at level {Level}.", id, to);
             else Log.Warning("{HardwareId} rejected level {Level}.", id, to);
             return landed;
         }

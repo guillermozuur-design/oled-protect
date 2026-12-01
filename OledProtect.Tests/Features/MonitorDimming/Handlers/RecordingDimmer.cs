@@ -20,6 +20,10 @@ namespace OledProtect.Tests.Features.MonitorDimming.Handlers
 
         public Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent) => throw new NotSupportedException();
 
+        public Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent, bool glide) => throw new NotSupportedException();
+
+        public Task<T> RunOnPanelAsync<T>(string hardwareId, Func<T> work) => Task.FromResult(work());
+
         public Dictionary<string, uint> GetDimmedMonitors() => new(LeftDimmed);
 
         private Task Note(string call, string? hardwareId)

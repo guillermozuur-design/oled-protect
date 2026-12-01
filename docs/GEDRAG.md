@@ -1,6 +1,6 @@
 # Gewenst gedrag: Oogrust
 
-Status: **voorstel, wacht op akkoord**. Na akkoord wordt elke regel hieronder een test.
+Status: **goedgekeurd**. Elke regel hieronder heeft een test (OledProtect.Tests/Features/EyeComfort).
 
 ## Wat het is
 Een stand die het beeld warmer (minder blauw) en minder fel maakt, prettiger voor de ogen. Het werkt via de

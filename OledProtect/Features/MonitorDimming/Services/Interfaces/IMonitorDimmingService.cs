@@ -23,8 +23,20 @@ namespace OledProtect.Features.MonitorDimming.Services.Interfaces
         Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent);
 
         /// <summary>
+        /// Like <see cref="SetScheduledBrightnessAsync(string, int)"/>, but with <paramref name="glide"/> false the
+        /// level is written in one go, for callers that fade in steps of their own (Oogrust).
+        /// </summary>
+        Task<bool> SetScheduledBrightnessAsync(string hardwareId, int percent, bool glide);
+
+        /// <summary>
         /// The monitors that are dimmed right now, with the raw brightness each will be restored to.
         /// </summary>
         Dictionary<string, uint> GetDimmedMonitors();
+
+        /// <summary>
+        /// Runs other DDC/CI work for the panel (such as Oogrust's colour gains) in that panel's queue, so it never
+        /// talks to the monitor at the same time as a dim, wake or brightness change.
+        /// </summary>
+        Task<T> RunOnPanelAsync<T>(string hardwareId, Func<T> work);
     }
 }

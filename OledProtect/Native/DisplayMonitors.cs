@@ -64,6 +64,13 @@ namespace OledProtect.Native
         internal static bool TryWriteBrightness(nint physicalMonitor, uint value) =>
             NativeMethods.SetVCPFeature(physicalMonitor, NativeMethods.VCP_CODE_BRIGHTNESS, value);
 
+        // One DDC/CI read of any VCP code (for example a colour gain): the current value and the top of its range.
+        internal static bool TryReadVcp(nint physicalMonitor, byte code, out uint current, out uint maximum) =>
+            NativeMethods.GetVCPFeatureAndVCPFeatureReply(physicalMonitor, code, 0, out current, out maximum);
+
+        internal static bool TryWriteVcp(nint physicalMonitor, byte code, uint value) =>
+            NativeMethods.SetVCPFeature(physicalMonitor, code, value);
+
         // Whether the panel hands out a capabilities string, which only a DDC/CI-capable panel does.
         internal static bool ReportsCapabilities(nint physicalMonitor) =>
             NativeMethods.GetCapabilitiesStringLength(physicalMonitor, out _);

@@ -243,6 +243,11 @@ namespace OledProtect.Native
         // MCCS VCP code for luminance.
         internal const byte VCP_CODE_BRIGHTNESS = 0x10;
 
+        // MCCS VCP codes for the video gain (drive) of each colour channel.
+        internal const byte VCP_CODE_RED_GAIN = 0x16;
+        internal const byte VCP_CODE_GREEN_GAIN = 0x18;
+        internal const byte VCP_CODE_BLUE_GAIN = 0x1A;
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         internal struct PHYSICAL_MONITOR
         {

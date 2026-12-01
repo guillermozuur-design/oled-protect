@@ -1,4 +1,5 @@
 using OledProtect.Features.BrightnessSchedule.Services;
+using OledProtect.Features.EyeComfort;
 using OledProtect.Features.Flights;
 using OledProtect.Features.KeepAwakeApps;
 using OledProtect.Features.MonitorBlackout.Models;
@@ -20,9 +21,9 @@ using System.Windows.Threading;
 
 namespace OledProtect
 {
-    // The settings window: a personal header (current state, work-mode button) and five tabs — Schermen
+    // The settings window: a personal header (current state, work-mode button) and six tabs — Schermen
     // (per-screen settings), Sterrenhemel (live preview, bezel gap), Vliegtuigen (pin, radius, live preview),
-    // TV (switch to the TV and back, which screen, mode) and Algemeen (hotkey, general timer, apps, start with Windows). Screen settings are saved automatically
+    // Oogrust (warmer, dimmer picture via the monitors), TV (switch to the TV and back, which screen, mode) and Algemeen (hotkey, general timer, apps, start with Windows). Screen settings are saved automatically
     // as soon as they are valid. The window has no system frame; the title bar below is drawn in XAML.
     public partial class MainWindow
     {
@@ -46,7 +47,7 @@ namespace OledProtect
                           GlobalIdleSettings globalIdle, IWorkModeService workMode, IMonitorSettingsFileService settingsFile,
                           ScreensaverPreview preview, KeepAwakeAppsSettings keepAwakeApps, FlightsSettings flights,
                           GlobalBrightnessSchedule brightnessSchedule, OledProtect.Features.TaskbarDim.TaskbarDimSettings taskbarDim,
-                          TvSwitcher tv)
+                          TvSwitcher tv, IEyeComfortService eyeComfort)
         {
             _keepAwakeApps = keepAwakeApps;
             _flights = flights;
@@ -58,6 +59,7 @@ namespace OledProtect
             _tv.StateChanged += ShowTv;
             TaskbarDimCheck.IsChecked = _taskbarDim.Enabled;
             ScheduleCard.DataContext = new UI.ViewModels.BrightnessScheduleEditorViewModel(_brightnessSchedule);
+            EyeComfortPage.DataContext = new UI.ViewModels.EyeComfortEditorViewModel(eyeComfort, action => Dispatcher.BeginInvoke(action));
             _hotkeyService = hotkeyService;
             _panorama = panorama;
             _monitorInfoManager = monitorInfoManager;

@@ -1,5 +1,6 @@
 using Hardcodet.Wpf.TaskbarNotification;
 using OledProtect.Features.BrightnessSchedule.Services;
+using OledProtect.Features.EyeComfort;
 using OledProtect.Features.MonitorBlackout.Models;
 using OledProtect.Features.MonitorInformation.Services.Interfaces;
 using OledProtect.Features.Sky;
@@ -31,6 +32,7 @@ namespace OledProtect.UI.Services
         private readonly ScreensaverPreview _preview;
         private readonly ManualBrightnessService? _brightness;
         private readonly TvSwitcher? _tv;
+        private readonly IEyeComfortService? _eyeComfort;
 
         private TaskbarIcon? _tray;
         private MenuItem? _workModeToggle;
@@ -43,7 +45,8 @@ namespace OledProtect.UI.Services
         // PanoramaSettings is not used here, but stays a dependency so the DI registration is unchanged.
         public TrayIconService(IWorkModeService workModeService, IMonitorInfoManager monitorInfoManager, GlobalHotkeyService hotkeyService,
                                PanoramaSettings panorama, ScreensaverPreview preview,
-                               ManualBrightnessService? brightness = null, TvSwitcher? tvSwitcher = null)
+                               ManualBrightnessService? brightness = null, TvSwitcher? tvSwitcher = null,
+                               IEyeComfortService? eyeComfort = null)
         {
             _workMode = workModeService;
             _monitors = monitorInfoManager;
@@ -51,6 +54,7 @@ namespace OledProtect.UI.Services
             _preview = preview;
             _brightness = brightness;
             _tv = tvSwitcher;
+            _eyeComfort = eyeComfort;
         }
 
         public void Initialize(Action openSettings, Action quit)
@@ -176,7 +180,8 @@ namespace OledProtect.UI.Services
                 _hotkey.HoldKey,
                 QuickPanelHint(_hotkey.HotkeyText),
                 _brightness,
-                _tv);
+                _tv,
+                _eyeComfort);
             _panel.Closed += (_, _) => _panel = null;
             _panel.Show();
         }

@@ -313,6 +313,124 @@
                         </ScrollViewer>
                     </TabItem>
 
+                    <!-- ===== Oogrust ===== -->
+                    <TabItem Header="Oogrust" Tag="&#xE890;">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="EyeComfortPage">
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <CheckBox AutomationProperties.Name="Oogrust" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                                  IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="Oogrust" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Style="{StaticResource CardText}"
+                                                       Text="Een warmer en minder fel beeld, prettig voor je ogen. Het gaat via de monitoren zelf, dus ook in spellen en video's. Ook aan en uit te zetten in het snelmenu." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Slider Style="{StaticResource RailSlider}" Width="200" Minimum="0" Maximum="100"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10"
+                                                        Value="{Binding Warmth}" AutomationProperties.Name="Warmte in procent" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding WarmthText}" Width="56" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource PrimaryForegroundColor}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="Warmte" Style="{StaticResource CardTitle}" />
+                                                <TextBlock Style="{StaticResource CardText}" Text="Hoe warm (minder blauw) het beeld wordt. Bij 0 % blijven de kleuren zoals ze zijn." />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <DockPanel Margin="0,14,0,0">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Slider Style="{StaticResource RailSlider}" Width="200" Minimum="5" Maximum="100"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10"
+                                                        Value="{Binding Brightness}" AutomationProperties.Name="Helderheid in procent" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding BrightnessText}" Width="56" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource PrimaryForegroundColor}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="Helderheid" Style="{StaticResource CardTitle}" />
+                                                <TextBlock Style="{StaticResource CardText}" Text="De helderheid zolang Oogrust aanstaat. Je kunt hem ook in het snelmenu veranderen: ga op Helderheid staan en draai aan het muiswiel." />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <CheckBox AutomationProperties.Name="Vanzelf aan op tijden" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                                      IsChecked="{Binding ScheduleEnabled}" VerticalAlignment="Center" />
+                                            <StackPanel>
+                                                <TextBlock Text="Vanzelf aan op tijden" Style="{StaticResource CardTitle}" />
+                                                <TextBlock Style="{StaticResource CardText}"
+                                                           Text="Op de begintijd gaat Oogrust aan, op de eindtijd uit. Zet je het zelf anders, dan blijft dat zo tot de volgende begin- of eindtijd." />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0" IsEnabled="{Binding ScheduleEnabled}">
+                                            <Border Background="{StaticResource TertiaryBackgroundColor}" CornerRadius="6" Padding="8,5" Margin="0,0,8,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="aan om" Foreground="{StaticResource SecondaryForegroundColor}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                    <TextBox Width="62" Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Begintijd">
+                                                        <TextBox.Style>
+                                                            <Style TargetType="TextBox" BasedOn="{StaticResource Field}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsStartValid}" Value="False">
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource DestructiveColorBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBox.Style>
+                                                    </TextBox>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Background="{StaticResource TertiaryBackgroundColor}" CornerRadius="6" Padding="8,5" Margin="0,0,8,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="uit om" Foreground="{StaticResource SecondaryForegroundColor}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                    <TextBox Width="62" Text="{Binding End, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Eindtijd">
+                                                        <TextBox.Style>
+                                                            <Style TargetType="TextBox" BasedOn="{StaticResource Field}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEndValid}" Value="False">
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource DestructiveColorBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBox.Style>
+                                                    </TextBox>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Error}" Foreground="{StaticResource DestructiveColorBrush}" FontSize="12" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Status}" Foreground="{StaticResource SecondaryForegroundColor}" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <CheckBox AutomationProperties.Name="Zacht overgaan" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                                  IsChecked="{Binding SoftTransition}" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="Zacht overgaan" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Style="{StaticResource CardText}" Text="Aan: in ongeveer 3 seconden geleidelijk naar de nieuwe stand. Uit: in één keer." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="Tip" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Style="{StaticResource CardText}"
+                                                   Text="Verander de kleur niet in het menu van de monitor zelf terwijl Oogrust aanstaat: bij uitzetten krijgt het scherm de kleur van vóór Oogrust terug en gaat wat je in het monitormenu deed verloren. Werkt alleen op schermen met DDC/CI; de tv krijgt geen Oogrust." />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
                     <!-- ===== TV ===== -->
                     <TabItem Header="TV" Tag="&#xEC15;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">

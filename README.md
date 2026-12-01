@@ -3,7 +3,8 @@
 > **English:** OLED Protect guards OLED monitors against burn-in on multi-monitor setups. A screen that sits idle
 > fades to black, dims, or shows a calm screensaver: the real night sky of today, or a dark map with the live
 > air traffic overhead. Both span all your screens as one panorama. It adds a work mode, a quick panel (Alt+`),
-> one brightness schedule for all screens, taskbar dimming and a video-aware general timer. The interface is Dutch.
+> an eye comfort mode (warmer, dimmer picture via the monitors), one brightness schedule for all screens,
+> taskbar dimming and a video-aware general timer. The interface is Dutch.
 
 Bescherm je OLED-schermen tegen inbranden als je met meerdere schermen werkt. Kijk je op het ene scherm en staat het
 andere stil, dan gaat dat andere scherm na een ingestelde tijd **zacht op zwart**, **dimt** het, of laat het een
@@ -39,9 +40,15 @@ Beide screensavers lopen over twee schermen naast elkaar als **één panorama**,
 
 ### Altijd bij de hand
 - **Snelmenu** zoals Win+P: houd **Alt** vast en tik **`** (de toets onder Esc), of klik op het pictogram in het
-  systeemvak. Met werkmodus, de screensavers, en **Helderheid**: sta op die rij en draai aan het muiswiel om alle
-  schermen per 5 % lichter of donkerder te zetten.
+  systeemvak. Met werkmodus, Oogrust, de screensavers, en **Helderheid**: sta op die rij en draai aan het muiswiel om alle
+  schermen per 5 % lichter of donkerder te zetten (staat Oogrust aan, dan de oogrust-helderheid).
 - **Werkmodus**: alle schermen blijven aan (video, lezen over twee schermen), ook voor een uur.
+- **Oogrust**: een warmer (minder blauw) en minder fel beeld, prettig voor je ogen. Eén klik in het snelmenu zet
+  het aan of uit; warmte, helderheid en zacht overgaan stel je in op het tabblad Oogrust, en het kan vanzelf aan
+  op tijden (bijvoorbeeld 21:00 tot 07:00). Het werkt via de monitoren zelf (DDC/CI), dus ook in spellen en video
+  op volledig scherm. Uit zet precies de kleur van daarvoor terug. De tv doet niet mee. **Afsluiten** via het menu
+  zet eerst de normale kleur terug; sluit de app op een andere manier (afmelden, pc uit, crash) terwijl Oogrust
+  aanstaat, dan blijft het beeld warm tot de app weer start.
 - **Helderheid op tijden**: één schema voor alle schermen, bijvoorbeeld 08:00 → 80 %, 19:00 → 50 %, 23:00 → 30 %.
 - **Taakbalk dimmen**: staat de muis 5 seconden niet bij de taakbalk, dan wordt die donkerder; je klikt er gewoon
   doorheen. Ga je met de muis naar een taakbalk, dan lichten ze op alle schermen tegelijk op en worden ze ook
@@ -75,7 +82,7 @@ Download de nieuwste versie bij [Releases](../../releases):
 | `OledProtect-…-Portable.exe` | Eén bestand: dubbelklikken en klaar; instellingen in `Data\` naast de exe |
 | `OledProtect-…-Portable-x64.zip` | Hetzelfde als map: uitpakken en starten |
 
-Windows 10 of 11. Dimmen en helderheid werken met schermen die DDC/CI ondersteunen (de meeste moderne schermen).
+Windows 10 of 11. Dimmen, helderheid en Oogrust werken met schermen die DDC/CI ondersteunen (de meeste moderne schermen).
 De bestanden zijn niet digitaal ondertekend; waarschuwt Windows SmartScreen, kies dan **Meer info → Toch uitvoeren**.
 
 **Tip:** zet in Windows (Instellingen → Systeem → Energie) *Scherm uitschakelen* op **Nooit** of veel langer;
@@ -112,6 +119,7 @@ De sterrendata komt uit [d3-celestial](https://github.com/ofrohn/d3-celestial/tr
 | Sterrenhemel | `OledProtect/Features/Sky/` |
 | Vliegtuigen en rondreis | `OledProtect/Features/Flights/` |
 | Taakbalk dimmen | `OledProtect/Features/TaskbarDim/` |
+| Oogrust (warmer en minder fel beeld) | `OledProtect/Features/EyeComfort/` |
 | Wisselen naar TV | `OledProtect/Features/TvSwitch/` |
 | Werkmodus en sneltoets | `OledProtect/Features/WorkMode/` |
 | Apps die het scherm aan houden | `OledProtect/Features/KeepAwakeApps/` |

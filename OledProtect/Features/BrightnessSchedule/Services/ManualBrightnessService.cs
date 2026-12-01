@@ -1,3 +1,4 @@
+using OledProtect.Features.EyeComfort;
 using OledProtect.Features.MonitorDimming.Services.Interfaces;
 using OledProtect.Features.MonitorInformation.Services.Interfaces;
 using Serilog;
@@ -29,38 +30,43 @@ namespace OledProtect.Features.BrightnessSchedule.Services
 
         private readonly IMonitorDimmingService _dimming;
         private readonly IMonitorInfoManager _monitors;
-        private readonly GlobalBrightnessSchedule _schedule;
-        private int? _current;
+        private readonly BrightnessTarget _target;
+        private readonly IEyeComfortService? _eyeComfort;
         private CancellationTokenSource? _pending;
 
-        public ManualBrightnessService(IMonitorDimmingService dimming, IMonitorInfoManager monitors, GlobalBrightnessSchedule schedule)
+        public ManualBrightnessService(IMonitorDimmingService dimming, IMonitorInfoManager monitors, BrightnessTarget target,
+                                       IEyeComfortService? eyeComfort = null)
         {
             _dimming = dimming;
             _monitors = monitors;
-            _schedule = schedule;
+            _target = target;
+            _eyeComfort = eyeComfort;
         }
 
-        /// <summary>The brightness now: the last one chosen by hand, else what the schedule says, else 100%.</summary>
-        public int Current
-        {
-            get
-            {
-                if (_current is { } c) return c;
-                return _schedule.TargetAt(TimeOnly.FromDateTime(DateTime.Now)) ?? ManualBrightness.Highest;
-            }
-        }
+        /// <summary>
+        /// The brightness now: the Oogrust brightness while Oogrust is on, else the last one chosen by hand (until the
+        /// schedule's next step), else what the schedule says, else 100%.
+        /// </summary>
+        public int Current =>
+            _eyeComfort?.IsEnabled == true
+                ? _eyeComfort.Brightness
+                : _target.Normal(TimeOnly.FromDateTime(DateTime.Now)) ?? ManualBrightness.Highest;
 
         /// <summary>Turn the wheel: the new value is shown at once and sent to all screens a moment later.</summary>
         public int Turn(int notches)
         {
+            // Rule 12: while Oogrust is on, the wheel changes (and saves) the Oogrust brightness.
+            if (_eyeComfort?.IsEnabled == true) return _eyeComfort.TurnBrightness(notches);
+
             int value = ManualBrightness.Turn(Current, notches);
-            _current = value;
+            _target.SetManual(value, TimeOnly.FromDateTime(DateTime.Now));
             _pending?.Cancel();
             var cts = _pending = new CancellationTokenSource();
             _ = Task.Run(async () =>
             {
                 try { await Task.Delay(Settle, cts.Token); }
                 catch (OperationCanceledException) { return; }
+                if (_target.EyeComfortActive) return; // Oogrust went on in the meantime: its brightness wins
                 await ApplyAsync(value);
             });
             return value;

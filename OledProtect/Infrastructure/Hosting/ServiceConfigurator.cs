@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OledProtect.Features.BrightnessSchedule.Services;
+using OledProtect.Features.EyeComfort;
 using OledProtect.Features.Flights;
 using OledProtect.Features.KeepAwakeApps;
 using OledProtect.Features.MonitorBehavior.Commands;
@@ -92,7 +93,11 @@ namespace OledProtect.Infrastructure.Hosting
             .AddSingleton(BrightnessFadeOptions.Default)
             .AddSingleton<IOriginalBrightnessStore, OriginalBrightnessStore>()
             .AddSingleton<IMonitorBrightnessStateService, MonitorBrightnessStateService>()
+            .AddSingleton<BrightnessTarget>()
+            .AddSingleton<IBrightnessOverride>(provider => provider.GetRequiredService<BrightnessTarget>())
             .AddSingleton<IMonitorDimmingService, MonitorDimmingService>()
+            .AddSingleton<IMonitorColorAccess, MonitorColorAccess>()
+            .AddSingleton<IEyeComfortService, EyeComfortService>()
             .AddSingleton<ManualBrightnessService>()
             .AddSingleton<IBrightnessScheduleService, BrightnessScheduleService>()
             .AddSingleton<IOverlayWindowFactory, OverlayWindowFactory>()
@@ -114,6 +119,7 @@ namespace OledProtect.Infrastructure.Hosting
             .AddSingleton<KeepAwakeAppsSettings>()
             .AddSingleton<TaskbarDimSettings>()
             .AddSingleton<TvSwitchSettings>()
+            .AddSingleton<EyeComfortSettings>()
             .AddSingleton<PanoramaSettings>()
             .AddSingleton<FlightsSettings>();
 

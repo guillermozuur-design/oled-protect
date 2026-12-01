@@ -26,6 +26,11 @@ namespace OledProtect.Features.MonitorDimming.Services
 
         public bool SetBrightness(uint rawValue) => DisplayMonitors.TryWriteBrightness(_panel, rawValue);
 
+        public bool TryGetVcp(byte code, out uint current, out uint maximum) =>
+            DisplayMonitors.TryReadVcp(_panel, code, out current, out maximum);
+
+        public bool SetVcp(byte code, uint value) => DisplayMonitors.TryWriteVcp(_panel, code, value);
+
         // Safe to call more than once: only the first call releases the handles.
         public void Dispose()
         {

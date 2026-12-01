@@ -19,14 +19,14 @@ namespace OledProtect.Tests.Features.MonitorDimming.Services
 
         private readonly ScreenList _screens = new();
 
-        public DimmingRig(BrightnessFadeOptions? fade = null)
+        public DimmingRig(BrightnessFadeOptions? fade = null, IBrightnessOverride? brightnessOverride = null)
         {
             Bus = new FakeDdcCiAccess();
             Saved = new SavedLevels();
             OledPanel = Bus.Wire(OledScreen, 80);
             IpsPanel = Bus.Wire(IpsScreen, 80);
             Attach((Oled, OledScreen, 255u), (Ips, IpsScreen, 255u));
-            Service = new MonitorDimmingService(_screens, Bus, Saved, fade);
+            Service = new MonitorDimmingService(_screens, Bus, Saved, fade, brightnessOverride);
         }
 
         public FakeDdcCiAccess Bus { get; }

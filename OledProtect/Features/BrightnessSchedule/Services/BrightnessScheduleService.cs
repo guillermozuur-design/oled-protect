@@ -18,6 +18,7 @@ namespace OledProtect.Features.BrightnessSchedule.Services
         private readonly IMonitorInfoManager _monitorInfoManager;
         private readonly IMonitorDimmingService _dimmingService;
         private readonly GlobalBrightnessSchedule _schedule;
+        private readonly BrightnessTarget? _target;
         private readonly Dictionary<string, int> _lastApplied = new();
         private readonly object _lock = new();
         private readonly SemaphoreSlim _checkGate = new(1, 1);
@@ -27,9 +28,11 @@ namespace OledProtect.Features.BrightnessSchedule.Services
             IMonitorSettingsFileService settingsFileService,
             IMonitorInfoManager monitorInfoManager,
             IMonitorDimmingService dimmingService,
-            GlobalBrightnessSchedule schedule)
+            GlobalBrightnessSchedule schedule,
+            BrightnessTarget? target = null)
         {
             _schedule = schedule;
+            _target = target;
             _settingsFileService = settingsFileService;
             _monitorInfoManager = monitorInfoManager;
             _dimmingService = dimmingService;
@@ -86,6 +89,10 @@ namespace OledProtect.Features.BrightnessSchedule.Services
                 var monitors = await _monitorInfoManager.GetCurrentMonitorsAsync();
                 foreach (var monitor in monitors.Where(m => m.Capabilities?.IsSupported == true && !string.IsNullOrEmpty(m.HardwareId)))
                 {
+                    // While Oogrust looks after this screen, its brightness wins over the schedule (rule 11). Nothing
+                    // is remembered as applied, so the schedule is checked afresh once Oogrust goes off.
+                    if (_target?.EyeComfortPercentFor(monitor.HardwareId) != null) continue;
+
                     lock (_lock)
                     {
                         if (_lastApplied.TryGetValue(monitor.HardwareId, out var last) && last == target.Value) continue;
