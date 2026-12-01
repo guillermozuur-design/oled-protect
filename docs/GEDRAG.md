@@ -18,8 +18,8 @@ Getest op 30-11 op beide LG 27GX704A's (kleurstand "Gebruiker"): stand 3 voelde 
    (bijvoorbeeld de tv) wordt overgeslagen.
 3. Uit: elk scherm krijgt precies de kleur terug die het had vóór Oogrust aanging, en de helderheid die op dat
    moment hoort (je helderheidsschema, of je laatste handmatige helderheid).
-4. De stand (aan/uit) blijft bewaard: na een herstart van de pc of de app staat Oogrust weer zoals je het liet.
-5. Sluit of crasht de app terwijl Oogrust aanstaat, dan blijven de schermen warm tot de app weer start (de
+4. *(Vervangen door regels 23–27.)* De stand (aan/uit) blijft bewaard: na een herstart van de pc of de app staat Oogrust weer zoals je het liet.
+5. *(Vervangen door regels 23–27.)* Sluit of crasht de app terwijl Oogrust aanstaat, dan blijven de schermen warm tot de app weer start (de
    monitor onthoudt het). Bij **Afsluiten** via het menu gaat de normale kleur eerst terug.
 
 ### Instellingen (tabblad Oogrust in de instellingen)
@@ -47,3 +47,54 @@ Getest op 30-11 op beide LG 27GX704A's (kleurstand "Gebruiker"): stand 3 voelde 
 ### Wat het niet doet
 15. Geen kleurverandering via Windows (gamma of Nachtlampje): dat werkt slecht in spellen en botst met Nachtlampje.
 16. De tv krijgt geen Oogrust.
+
+---
+
+# Gewenst gedrag: snelmenu, Werkmodus als schakelaar
+
+Status: **voorstel, wacht op akkoord**. Feedback van 01-12: "bewaking of werken samenvoegen, schakelen net als
+oogrust aan/uit".
+
+17. De twee rijen **Bescherming** en **Werkmodus** worden één rij **Werkmodus**, een aan/uit-rij zoals Oogrust.
+    Aan = alle schermen blijven aan. Uit = de bescherming werkt (zoals de rij Bescherming nu).
+18. Staat Werkmodus aan, dan is de rij gemarkeerd en staat erachter "tot HH:mm" als er een eindtijd is (zoals nu).
+19. Volgorde in het snelmenu: Werkmodus, Oogrust, streep, Sterrenzicht, Vliegtuigradar, (TV), streep,
+    Helderheid, Instellingen.
+20. Het snelmenu opent met de markering op de bovenste rij (Werkmodus). Sneltoets vasthouden en tikken gaat naar
+    de volgende rij; loslaten kiest de rij alleen als je de markering verplaatst hebt (zoals nu). Een aan/uit-rij
+    die je kiest, slaat om.
+21. Na klikken op een aan/uit-rij blijft het snelmenu even open zodat je de nieuwe stand ziet, en sluit dan (zoals
+    nu bij Werkmodus).
+22. Het rechtsklikmenu van het pictogram en de werkmodus-melding blijven zoals ze zijn.
+
+---
+
+# Wijziging Oogrust bij uitzetten (vervangt regels 4 en 5)
+
+Status: **voorstel, wacht op akkoord**. Feedback van 01-12: "als ik pc uitzet oogrust uit gaat, en volgende keer
+zelf weer moet activeren".
+
+23. Zet je de pc uit, start je hem opnieuw of meld je je af terwijl Oogrust aanstaat, dan zet de app eerst de
+    normale kleur en helderheid terug en zet Oogrust **uit**. Ook **Afsluiten** via het menu zet Oogrust uit.
+24. Na het opstarten staat Oogrust dus altijd uit; je zet het zelf weer aan.
+25. Lukte het terugzetten niet (crash, stroom eraf, Windows was te snel), dan zet de app bij de volgende start
+    alsnog de normale kleur terug en staat Oogrust uit.
+26. Uitzondering: staat **Vanzelf aan op tijden** aan en start je de pc binnen die tijden (bijvoorbeeld om 22:00
+    bij 21:00–07:00), dan gaat Oogrust wel vanzelf aan, omdat je dat zelf zo hebt ingesteld.
+27. Slaapstand of schermen die uitgaan zijn geen "uitzetten": daarna staat Oogrust nog zoals het stond.
+
+---
+
+# Sneller starten met Windows
+
+Status: **voorstel, wacht op akkoord**. Feedback van 01-12: het duurt even voordat OLED Protect start. Gemeten op
+30-11: aangemeld 09:45:08, OLED Protect gestart 09:47:05 (bijna 2 minuten), daarna binnen 0,3 s klaar. De
+vertraging zit in Windows: programma's in de Run-lijst start Windows bewust later, en er staan er zes in
+(OneDrive, Steam, Epic, Discord, LG HUB, OLED Protect).
+
+28. "Starten met Windows" gebruikt een taak in Taakplanner ("bij aanmelden", alleen voor jouw account, zonder
+    beheerdersrechten) in plaats van de Run-lijst, zodat OLED Protect binnen enkele seconden na aanmelden draait.
+    De oude Run-regel wordt dan weggehaald, zodat hij niet twee keer start.
+29. Lukt het maken van die taak niet, dan valt de app terug op de Run-lijst (zoals nu) en schrijft dat in het log.
+30. Het vinkje "Starten met Windows" (rechtsklikmenu en instellingen) en het verwijderen via de installer werken
+    met de taak net zoals nu met de Run-regel.
