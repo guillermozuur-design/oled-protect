@@ -26,7 +26,7 @@ namespace OledProtect.Tests.UI.ViewModels
 
             public int TurnBrightness(int notches) => 0;
             public void Start() { }
-            public Task RestoreForExitAsync() => Task.CompletedTask;
+            public Task SwitchOffForExitAsync() => Task.CompletedTask;
         }
 
         private static (FakeService Service, EyeComfortEditorViewModel Vm) Create()

@@ -85,6 +85,7 @@ namespace OledProtect.Features.EyeComfort
             _timing = timing ?? EyeComfortTiming.Default;
             _now = clock ?? (() => DateTime.Now);
             _tv = tv;
+            DecideStartState(); // rules 24-26, before anything reads the on/off state
             _seen = Snapshot();
             SyncTarget(); // rule 11 from the very start, before the brightness schedule's first check
         }
@@ -109,7 +110,9 @@ namespace OledProtect.Features.EyeComfort
             _settings.Changed += OnSettingsChanged;
             CheckSchedule();
             SyncTarget();
-            _ = Enqueue(soft: false, interrupt: false); // rule 4: back as it was left (or the colour put back after a crash)
+            // Rule 25: off with saved colours (a crash, power loss, or Windows ending too fast) gets the normal colour
+            // back now; rule 26: on by the schedule keeps the saved colours as the ones to return to later.
+            _ = Enqueue(soft: false, interrupt: false);
             _timer = new Timer(_ => Tick(), null, _timing.CheckInterval, _timing.CheckInterval);
             Log.Information("Oogrust started ({State}).", _settings.Enabled ? "on" : "off");
         }
@@ -132,10 +135,14 @@ namespace OledProtect.Features.EyeComfort
             return _settings.Brightness;
         }
 
-        public async Task RestoreForExitAsync()
+        public async Task SwitchOffForExitAsync()
         {
             _exiting = true;
             StopListening();
+            // Rule 23: saved as off first, so even when Windows ends the session before the colour is back, the next
+            // start finds it off (and puts the colour back then, rule 25).
+            bool wasOn = _settings.Enabled;
+            _settings.SetEnabled(false);
             _target.SetEyeComfort(null); // screens that wake during the quit go back to the normal level
             lock (_jobs) _running?.Cancel(); // a fade under way stops where it is; the colour goes back from there
 
@@ -143,7 +150,7 @@ namespace OledProtect.Features.EyeComfort
             try
             {
                 await RestoreAsync(soft: false, CancellationToken.None).ConfigureAwait(false);
-                Log.Information("Oogrust: normal colour back for quitting (stays {State} for the next start).", _settings.Enabled ? "on" : "off");
+                Log.Information("Oogrust: normal colour back for quitting (was {State}; off for the next start).", wasOn ? "on" : "off");
             }
             catch (Exception ex)
             {
@@ -153,6 +160,7 @@ namespace OledProtect.Features.EyeComfort
             {
                 _work.Release();
             }
+            // No Changed here: the app is going away, and the UI thread may no longer pump messages.
         }
 
         public void Dispose() => StopListening();
@@ -221,6 +229,23 @@ namespace OledProtect.Features.EyeComfort
             if (_settings.Enabled == on) return;
 
             Log.Information("Oogrust schedule: {State} at {Edge:HH:mm}.", on ? "on" : "off", edge);
+            _settings.SetEnabled(on);
+        }
+
+        // Rules 24-26: after a start Oogrust is off, unless "Vanzelf aan op tijden" is on and the start falls inside
+        // its window. The latest start/end moment counts as handled, so the schedule check does not switch it again.
+        private void DecideStartState()
+        {
+            bool on = false;
+            if (_settings.ScheduleEnabled && TryGetTimes(out var start, out var end))
+            {
+                var now = _now();
+                on = EyeComfortSchedule.StartsOn(now, start, end);
+                if (EyeComfortSchedule.LatestEdge(now, start, end) is { } latest) _settings.SetLastScheduleEdge(latest.At);
+            }
+
+            if (_settings.Enabled != on)
+                Log.Information("Oogrust: {State} after the start ({Why}).", on ? "on" : "off", on ? "inside the on-times" : "always off after a start");
             _settings.SetEnabled(on);
         }
 
@@ -348,7 +373,7 @@ namespace OledProtect.Features.EyeComfort
                         ? ToPercent(raw, screen.Capabilities?.MaxBrightness ?? 0)
                         : now.BrightnessPercent;
                     saved = SavedScreen.From(now.Gains, before);
-                    _settings.SaveOriginal(id, saved); // on disk before the first write (rule 5)
+                    _settings.SaveOriginal(id, saved); // on disk before the first write (rule 25)
                 }
                 _noColour.Remove(id);
 

@@ -1,6 +1,8 @@
 # Gewenst gedrag: Oogrust
 
-Status: **goedgekeurd**. Elke regel hieronder heeft een test (OledProtect.Tests/Features/EyeComfort).
+Status: **goedgekeurd**. Elke regel heeft een test met het regelnummer in de naam (Rule01_..., Rule17_...). Regels 1-16
+en 23-27: OledProtect.Tests/Features/EyeComfort (en Infrastructure/Hosting voor het afsluiten). De testmappen van de
+andere blokken staan bij die blokken.
 
 ## Wat het is
 Een stand die het beeld warmer (minder blauw) en minder fel maakt, prettiger voor de ogen. Het werkt via de
@@ -52,7 +54,8 @@ Getest op 30-11 op beide LG 27GX704A's (kleurstand "Gebruiker"): stand 3 voelde 
 
 # Gewenst gedrag: snelmenu, Werkmodus als schakelaar
 
-Status: **voorstel, wacht op akkoord**. Feedback van 01-12: "bewaking of werken samenvoegen, schakelen net als
+Status: **goedgekeurd** (01-12, "Ja, bouwen"). Tests: OledProtect.Tests/UI/Views (QuickPanelRulesTests) en
+OledProtect.Tests/UI/Services (regel 22). Feedback van 01-12: "bewaking of werken samenvoegen, schakelen net als
 oogrust aan/uit".
 
 17. De twee rijen **Bescherming** en **Werkmodus** worden één rij **Werkmodus**, een aan/uit-rij zoals Oogrust.
@@ -71,7 +74,8 @@ oogrust aan/uit".
 
 # Wijziging Oogrust bij uitzetten (vervangt regels 4 en 5)
 
-Status: **voorstel, wacht op akkoord**. Feedback van 01-12: "als ik pc uitzet oogrust uit gaat, en volgende keer
+Status: **goedgekeurd** (01-12, "Ja, bouwen"). Tests: OledProtect.Tests/Features/EyeComfort en
+OledProtect.Tests/Infrastructure/Hosting (afsluiten). Feedback van 01-12: "als ik pc uitzet oogrust uit gaat, en volgende keer
 zelf weer moet activeren".
 
 23. Zet je de pc uit, start je hem opnieuw of meld je je af terwijl Oogrust aanstaat, dan zet de app eerst de
@@ -87,7 +91,8 @@ zelf weer moet activeren".
 
 # Sneller starten met Windows
 
-Status: **voorstel, wacht op akkoord**. Feedback van 01-12: het duurt even voordat OLED Protect start. Gemeten op
+Status: **goedgekeurd** (01-12, "Ja, bouwen"). Tests: OledProtect.Tests/Infrastructure/Autostart en
+OledProtect.Tests/UI/Services. Feedback van 01-12: het duurt even voordat OLED Protect start. Gemeten op
 30-11: aangemeld 09:45:08, OLED Protect gestart 09:47:05 (bijna 2 minuten), daarna binnen 0,3 s klaar. De
 vertraging zit in Windows: programma's in de Run-lijst start Windows bewust later, en er staan er zes in
 (OneDrive, Steam, Epic, Discord, LG HUB, OLED Protect).

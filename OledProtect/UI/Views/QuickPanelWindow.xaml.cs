@@ -15,8 +15,9 @@ namespace OledProtect.UI.Views
 {
     /// <summary>
     /// Quick panel in the style of Windows' Win+P: a small panel at the bottom right of the screen you are on.
-    /// The hotkey opens it with the current mode highlighted; every further tap moves the highlight. Letting go
-    /// of the modifier applies the highlighted choice (nothing happens if you did not move on). Afterwards the
+    /// The hotkey opens it with the top row (Werkmodus) highlighted; every further tap moves the highlight. Letting
+    /// go of the modifier applies the highlighted choice (nothing happens if you did not move on); an on/off row
+    /// (Werkmodus, Oogrust) flips. Afterwards the
     /// panel stays a few seconds so you can also just click; while the mouse is on it, it stays open. Esc closes.
     ///
     /// The panel never takes keyboard focus (the app you are in keeps it); keys are read with
@@ -28,13 +29,10 @@ namespace OledProtect.UI.Views
         private static readonly TimeSpan Linger = TimeSpan.FromSeconds(3.5);
         private static readonly TimeSpan CloseAfterChoice = TimeSpan.FromSeconds(0.9);
 
-        // IsToggle: an on/off row (Oogrust): choosing it flips it, also while it is on.
+        // IsToggle: an on/off row (Werkmodus, Oogrust): choosing it flips it, also while it is on, and the panel
+        // stays a moment to show the new state. SeparatorAbove: a thin line stands above the row.
         private sealed record Option(string Icon, string Title, bool IsActive, Action Run, string? Detail = null, bool IsBrightness = false,
-                                     bool IsToggle = false);
-
-        // The first rows switch a mode (Bescherming/Werkmodus, and Oogrust on/off): the panel stays a moment to
-        // show the new state. The rest are actions.
-        private int ModeCount => QuickPanelRules.ModeCount(_eyeComfort != null);
+                                     bool IsToggle = false, bool SeparatorAbove = false);
 
         private const int VK_ESCAPE = 0x1B;
         private const int GWL_EXSTYLE = -20;
@@ -57,8 +55,7 @@ namespace OledProtect.UI.Views
         private readonly DispatcherTimer _poll;
         private List<Option> _options = new();
         private readonly List<Border> _rows = new();
-        private int _index;
-        private int _indexAtPress;
+        private QuickPanelCursor _cursor = new(1);
         private bool _holding = true;
         private DateTime _closeAt = DateTime.MaxValue;
         private bool _closing;
@@ -82,9 +79,13 @@ namespace OledProtect.UI.Views
             HintText.Text = hint;
 
             BuildRows();
-            // Start on the current mode (Bescherming or Werkmodus), not on an on/off row that happens to be on.
-            _index = _indexAtPress = QuickPanelRules.StartIndex(_options.Select(o => (o.IsActive, o.IsToggle)).ToList());
+            // Always start on the top row, Werkmodus (rule 20).
+            _cursor = new QuickPanelCursor(_options.Count);
             Highlight();
+
+            // Werkmodus can also end by its timer or be switched from the tray menu while the panel is open.
+            _workMode.Changed += WorkModeChanged;
+            Closed += (_, _) => _workMode.Changed -= WorkModeChanged;
 
             // Oogrust can also change by its schedule or from the settings window while the panel is open.
             if (_eyeComfort != null)
@@ -114,28 +115,18 @@ namespace OledProtect.UI.Views
 
         private void BuildRows()
         {
-            bool on = _workMode.IsEnabled;
-            var until = _workMode.EnabledUntil;
-            _options = new List<Option>
+            var tv = _tv;
+            bool hasTv = tv != null && (tv.TvAvailable || tv.OnTv);
+            var layout = QuickPanelRules.Layout(_eyeComfort != null, hasTv, _brightness != null);
+
+            _options = new List<Option>();
+            bool separatorAbove = false;
+            foreach (var kind in layout)
             {
-                new("", "Bescherming", !on, () => _workMode.SetEnabled(false)),
-                new("", "Werkmodus", on, () => _workMode.SetEnabled(true),
-                    Detail: on && until != null ? $"tot {until.Value.ToLocalTime():HH:mm}" : null),
-            };
-            // Oogrust: one row that turns it on and off, highlighted while on (rule 1).
-            if (_eyeComfort is { } eyeComfort)
-                _options.Add(new("", "Oogrust", eyeComfort.IsEnabled, eyeComfort.Toggle, IsToggle: true));
-            _options.Add(new("", "Sterrenzicht", false, _previewScreensaver));
-            _options.Add(new("", "Vliegtuigradar", false, _previewFlights));
-            // One switch: to the TV while it is plugged in, back to the monitors while on it. One TV icon for
-            // both, so it never looks like the work mode row.
-            if (_tv is { } tv && (tv.TvAvailable || tv.OnTv))
-                _options.Add(tv.OnTv
-                    ? new("", "Monitoren", false, () => _ = tv.SwitchToMonitorsAsync())
-                    : new("", "TV", false, () => _ = tv.SwitchToTvAsync()));
-            if (_brightness != null)
-                _options.Add(new("", "Helderheid", false, () => { }, IsBrightness: true));
-            _options.Add(new("", "Instellingen", false, _openApp));
+                if (kind == QuickPanelRow.Separator) { separatorAbove = true; continue; }
+                _options.Add(MakeOption(kind, tv) with { IsToggle = QuickPanelRules.IsToggle(kind), SeparatorAbove = separatorAbove });
+                separatorAbove = false;
+            }
 
             var accent = (Brush)FindResource("AccentColorBrush");
             var text = (Brush)FindResource("PrimaryForegroundColor");
@@ -146,7 +137,7 @@ namespace OledProtect.UI.Views
             for (int i = 0; i < _options.Count; i++)
             {
                 var option = _options[i];
-                if (i == ModeCount || option.IsBrightness)
+                if (option.SeparatorAbove)
                     Rows.Children.Add(new Border { Height = 1, Margin = new Thickness(10, 4, 10, 4), Background = (Brush)FindResource("SeparatorColorBrush") });
 
                 var row = new Border { Style = (Style)FindResource("Row") };
@@ -187,10 +178,40 @@ namespace OledProtect.UI.Views
 
                 row.Child = line;
                 int index = i;
-                row.MouseEnter += (_, _) => { _index = index; Highlight(); };
+                row.MouseEnter += (_, _) => { _cursor.MoveTo(index); Highlight(); };
                 row.MouseLeftButtonUp += (_, _) => Choose(index);
                 Rows.Children.Add(row);
                 _rows.Add(row);
+            }
+        }
+
+        /// <summary>One row of the layout with its icon, title, state and what choosing it does.</summary>
+        private Option MakeOption(QuickPanelRow kind, TvSwitcher? tv)
+        {
+            switch (kind)
+            {
+                case QuickPanelRow.WorkMode:
+                    // One on/off row (rule 17): on = all screens stay on, off = protection works.
+                    bool on = _workMode.IsEnabled;
+                    return new("", "Werkmodus", on, _workMode.Toggle,
+                               Detail: QuickPanelRules.WorkModeDetail(on, _workMode.EnabledUntil));
+                case QuickPanelRow.EyeComfort:
+                    // Oogrust: one row that turns it on and off, highlighted while on (rule 1).
+                    return new("", "Oogrust", _eyeComfort!.IsEnabled, _eyeComfort.Toggle);
+                case QuickPanelRow.Starfield:
+                    return new("", "Sterrenzicht", false, _previewScreensaver);
+                case QuickPanelRow.Flights:
+                    return new("", "Vliegtuigradar", false, _previewFlights);
+                case QuickPanelRow.Tv:
+                    // One switch: to the TV while it is plugged in, back to the monitors while on it. One TV icon
+                    // for both, so it never looks like the work mode row.
+                    return tv!.OnTv
+                        ? new("", "Monitoren", false, () => _ = tv.SwitchToMonitorsAsync())
+                        : new("", "TV", false, () => _ = tv.SwitchToTvAsync());
+                case QuickPanelRow.Brightness:
+                    return new("", "Helderheid", false, () => { }, IsBrightness: true);
+                default:
+                    return new("", "Instellingen", false, _openApp);
             }
         }
 
@@ -224,7 +245,7 @@ namespace OledProtect.UI.Views
         /// <summary>A wheel turn anywhere: on the brightness row it changes the brightness (and goes no further).</summary>
         private bool OnWheel(int delta)
         {
-            if (_closing || _brightness == null || !_options[_index].IsBrightness) return false;
+            if (_closing || _brightness == null || !_options[_cursor.Index].IsBrightness) return false;
             _wheelRest += delta;
             int notches = _wheelRest / 120;
             if (notches == 0) return true;
@@ -239,14 +260,14 @@ namespace OledProtect.UI.Views
         public void Next()
         {
             if (_closing) return;
-            if (!_holding) { _holding = true; _indexAtPress = _index; }
-            _index = (_index + 1) % _options.Count;
+            if (!_holding) { _holding = true; _cursor.StartHolding(); }
+            _cursor.Next();
             Highlight();
         }
 
         private void Highlight()
         {
-            for (int i = 0; i < _rows.Count; i++) _rows[i].Tag = i == _index ? "sel" : null;
+            for (int i = 0; i < _rows.Count; i++) _rows[i].Tag = i == _cursor.Index ? "sel" : null;
         }
 
         private void Poll()
@@ -259,7 +280,8 @@ namespace OledProtect.UI.Views
                 if (IsDown(_holdKey)) return;
                 _holding = false;
                 // Let go: do what is highlighted, unless nothing was moved (then just wait for a click).
-                if (QuickPanelRules.ChooseOnRelease(_index, _indexAtPress, _options[_index].IsActive, _options[_index].IsToggle)) Choose(_index);
+                var current = _options[_cursor.Index];
+                if (QuickPanelRules.ChooseOnRelease(_cursor.Moved, current.IsActive, current.IsToggle)) Choose(_cursor.Index);
                 else _closeAt = DateTime.UtcNow + Linger;
                 return;
             }
@@ -283,18 +305,18 @@ namespace OledProtect.UI.Views
 
             if (QuickPanelRules.ChoosingJustCloses(option.IsActive, option.IsToggle)) { CloseNow(); return; }
 
-            bool isMode = index < ModeCount;
-            if (!isMode)
+            if (!QuickPanelRules.StaysOpenToShowNewState(option.IsToggle))
             {
                 CloseNow();
                 option.Run();
                 return;
             }
 
-            // Mode switch: apply, show the new state for a moment, then close.
+            // On/off row: flip it, show the new state for a moment, then close (rule 21).
             option.Run();
             BuildRows();
-            _index = index;
+            _cursor.Resize(_options.Count);
+            _cursor.MoveTo(index);
             Highlight();
             _holding = false;
             _closeAt = DateTime.UtcNow + CloseAfterChoice;
@@ -303,14 +325,33 @@ namespace OledProtect.UI.Views
         /// <summary>Oogrust went on or off (any thread): redraw the rows, so its highlight and the brightness are right.</summary>
         private void EyeComfortChanged() => Dispatcher.BeginInvoke(() =>
         {
-            if (_closing || _eyeComfort == null) return;
-            // A click on the row already rebuilt it with the new state; only a change from elsewhere needs a redraw.
-            int row = _options.FindIndex(o => o.IsToggle);
-            if (row >= 0 && _options[row].IsActive == _eyeComfort.IsEnabled) return;
-            BuildRows();
-            _index = Math.Min(_index, _options.Count - 1);
-            Highlight();
+            if (_eyeComfort != null) RedrawIfChanged("Oogrust", _eyeComfort.IsEnabled);
         });
+
+        /// <summary>Werkmodus went on or off or got another end time (any thread): redraw its row.</summary>
+        private void WorkModeChanged(bool on) => Dispatcher.BeginInvoke(() =>
+        {
+            int row = _options.FindIndex(o => o.Title == "Werkmodus");
+            string? detail = QuickPanelRules.WorkModeDetail(on, _workMode.EnabledUntil);
+            if (row >= 0 && _options[row].Detail != detail) { Redraw(); return; }
+            RedrawIfChanged("Werkmodus", on);
+        });
+
+        // A click on a row already rebuilt it with the new state; only a change from elsewhere needs a redraw.
+        private void RedrawIfChanged(string title, bool isOn)
+        {
+            int row = _options.FindIndex(o => o.Title == title);
+            if (row >= 0 && _options[row].IsActive == isOn) return;
+            Redraw();
+        }
+
+        private void Redraw()
+        {
+            if (_closing) return;
+            BuildRows();
+            _cursor.Resize(_options.Count);
+            Highlight();
+        }
 
         /// <summary>The Oogrust brightness may change on the settings tab while the panel is open: update the meter.</summary>
         private void EyeComfortSettingsChanged() => Dispatcher.BeginInvoke(() =>

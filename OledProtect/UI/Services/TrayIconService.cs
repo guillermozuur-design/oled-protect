@@ -103,21 +103,28 @@ namespace OledProtect.UI.Services
 
         private ContextMenu BuildMenu()
         {
-            _workModeToggle = new MenuItem { Header = "Werkmodus (alles aan)", IsCheckable = true, IsChecked = _workMode.IsEnabled };
+            _workModeToggle = new MenuItem { Header = TrayMenuTexts.WorkMode, IsCheckable = true, IsChecked = _workMode.IsEnabled };
             _workModeToggle.Click += (_, _) => _workMode.SetEnabled(_workModeToggle.IsChecked);
 
-            var autostart = new MenuItem { Header = "Starten met Windows", IsCheckable = true, IsChecked = StartupHelper.IsRunAtStartupEnabled() };
+            var autostart = new MenuItem { Header = TrayMenuTexts.Autostart, IsCheckable = true, IsChecked = StartupHelper.IsRunAtStartupEnabled() };
             autostart.Click += (_, _) => ApplyAutostart(autostart);
 
+            // Built in the fixed order of TrayMenuTexts.MenuOrder (rule 22: the menu stays as it is).
             var menu = new ContextMenu();
-            menu.Items.Add(_workModeToggle);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("Sterren bekijken", PreviewStars));
-            menu.Items.Add(Entry("Vliegtuigen bekijken", PreviewFlights));
-            menu.Items.Add(Entry("Instellingen openen", () => _openSettings()));
-            menu.Items.Add(autostart);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("Afsluiten", () => _quit()));
+            foreach (string? header in TrayMenuTexts.MenuOrder)
+            {
+                menu.Items.Add(header switch
+                {
+                    null => new Separator(),
+                    TrayMenuTexts.WorkMode => _workModeToggle,
+                    TrayMenuTexts.Stars => Entry(header, PreviewStars),
+                    TrayMenuTexts.Flights => Entry(header, PreviewFlights),
+                    TrayMenuTexts.Settings => Entry(header, () => _openSettings()),
+                    TrayMenuTexts.Autostart => autostart,
+                    TrayMenuTexts.Quit => Entry(header, () => _quit()),
+                    _ => throw new InvalidOperationException("Unknown tray menu entry: " + header),
+                });
+            }
 
             // The settings window can change autostart too, so re-read it whenever the menu opens.
             menu.Opened += (_, _) => autostart.IsChecked = StartupHelper.IsRunAtStartupEnabled();
@@ -225,9 +232,9 @@ namespace OledProtect.UI.Services
                 return;
 
             if (on)
-                _tray.ShowBalloonTip("Werkmodus aan" + until, "Alle schermen blijven aan.", BalloonIcon.Info);
+                _tray.ShowBalloonTip(TrayMenuTexts.WorkModeOnTitle + until, TrayMenuTexts.WorkModeOnText, BalloonIcon.Info);
             else
-                _tray.ShowBalloonTip("Werkmodus uit", "Inbrandbescherming is weer actief.", BalloonIcon.Info);
+                _tray.ShowBalloonTip(TrayMenuTexts.WorkModeOffTitle, TrayMenuTexts.WorkModeOffText, BalloonIcon.Info);
         }
 
         // ---- TV switch feedback ----

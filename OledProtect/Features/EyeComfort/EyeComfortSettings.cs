@@ -23,9 +23,9 @@ namespace OledProtect.Features.EyeComfort
     }
 
     /// <summary>
-    /// The Oogrust settings, remembered in <c>eyecomfort.json</c>: on/off (rule 4), warmth (rule 6), brightness
+    /// The Oogrust settings, remembered in <c>eyecomfort.json</c>: on/off (off again after every start, rules 23-26), warmth (rule 6), brightness
     /// (rule 7), the on-times (rule 9), soft transition (rule 10), plus the pre-Oogrust colour of every screen so a
-    /// restart or crash can still put it back (rules 3, 5 and 14).
+    /// crash or a session that ended too fast can still put it back (rules 3, 14 and 25).
     /// </summary>
     public class EyeComfortSettings
     {
@@ -175,8 +175,8 @@ namespace OledProtect.Features.EyeComfort
         }
 
         /// <summary>
-        /// Saves the screen's pre-Oogrust colour, unless one is already saved: a restart while Oogrust is on must not
-        /// take the warm colour for the original (rule 5), and a change in the monitor menu is overruled (rule 14).
+        /// Saves the screen's pre-Oogrust colour, unless one is already saved: a start inside the on-times after a crash
+        /// must not take the warm colour for the original (rules 25 and 26), and a change in the monitor menu is overruled (rule 14).
         /// </summary>
         public void SaveOriginal(string hardwareId, SavedScreen screen) => Update(d =>
         {

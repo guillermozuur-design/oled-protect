@@ -57,7 +57,7 @@ namespace OledProtect.Tests.Features.EyeComfort
 
         public EyeComfortService Service => _service ??= new EyeComfortService(Settings, Screens, Dimming, Colour, Target, Timing, () => Now, TvSettings);
 
-        /// <summary>A second app start on the same disk and monitors (rules 4 and 5).</summary>
+        /// <summary>A second app start on the same disk and monitors (rules 24-26).</summary>
         public EyeComfortRig Restart()
         {
             var next = new EyeComfortRig(Timing, Store) { Now = Now };

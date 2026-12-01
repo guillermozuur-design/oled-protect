@@ -6,6 +6,7 @@ using OledProtect.Features.MonitorInformation.Models;
 using OledProtect.Features.MonitorInformation.Services.Interfaces;
 using OledProtect.Features.UserSettings.Models;
 using OledProtect.Features.UserSettings.Services.Interfaces;
+using OledProtect.Infrastructure.Hosting;
 using OledProtect.Tests.Features.MonitorDimming.Services;
 using static OledProtect.Tests.Features.EyeComfort.EyeComfortRig;
 
@@ -124,39 +125,153 @@ namespace OledProtect.Tests.Features.EyeComfort
             Assert.Equal(70, rig.Dimming.LastFor(A));
         }
 
+        // ===== Uitzetten (rules 23-27, replacing 4 and 5) =====
+
         [Fact]
-        public async Task Rule04_OnOffIsSaved_AndBackAfterARestart()
+        public async Task Rule23_ShutdownOrQuitWhileOn_PutsTheNormalColourBack_AndSavesOff()
         {
             var rig = await StartedRig();
             await rig.Service.SetEnabledAsync(true);
-            await rig.Service.RestoreForExitAsync();
 
-            var again = rig.Restart();
-            Assert.True(again.Settings.Enabled);
-            await again.StartAsync();
-            Assert.True(again.Service.IsEnabled);
-            Assert.Equal(Warm60, again.GainsOf(ScreenA));
-            Assert.Equal(35, again.Dimming.LastFor(A));
+            await rig.Service.SwitchOffForExitAsync();
+
+            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
+            Assert.Equal(Neutral, rig.GainsOf(ScreenB));
+            Assert.Equal(70, rig.Dimming.LastFor(A));
+            Assert.False(rig.Service.IsEnabled);
+            Assert.False(new EyeComfortSettings(rig.Store).Enabled); // on disk
+            Assert.Empty(rig.Settings.SavedScreenIds);
+            Assert.Null(rig.Target.EyeComfortPercent); // a screen waking during the quit gets the normal level
         }
 
         [Fact]
-        public async Task Rule05_Crash_ScreensStayWarm_AndTheRestartKnowsTheRealColour()
+        public async Task Rule23_OffIsSavedBeforeTheColourIsBack_SoAFastWindowsCannotLeaveItOn()
         {
             var rig = await StartedRig();
             await rig.Service.SetEnabledAsync(true);
-            // The app dies here: no exit restore. The monitors keep the warm colour.
+            rig.Colour.WriteTime = TimeSpan.FromMilliseconds(400); // slow DDC/CI
+
+            var quitting = rig.Service.SwitchOffForExitAsync();
+            await Task.Delay(100);
+            Assert.False(new EyeComfortSettings(rig.Store).Enabled); // Windows may end the session right here
+            await quitting;
+            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
+        }
+
+        [Fact]
+        public void Rule23_EveryOrderlyQuit_SwitchesOogrustOff_AndASessionEndWaitsOnlyBriefly()
+        {
+            foreach (var reason in Enum.GetValues<QuitReason>())
+                Assert.True(QuitPlan.For(reason).SwitchOffEyeComfort, reason.ToString());
+
+            // Windows shows "apps are preventing shutdown" after about 5 s: all steps together stay below that, with
+            // room for the DDC writes, and the Oogrust colour goes first so a slow TV switch cannot eat its time.
+            var sessionEnd = QuitPlan.For(QuitReason.SessionEnding);
+            Assert.InRange(sessionEnd.Budget, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4));
+            Assert.Equal(QuitStep.EyeComfort, sessionEnd.Steps[0]);
+            Assert.Equal(TimeSpan.FromSeconds(20), QuitPlan.For(QuitReason.Menu).Budget);
+        }
+
+        [Fact]
+        public async Task Rule23_ShutdownWhileAlreadyOff_WritesNothing()
+        {
+            var rig = await StartedRig();
+            await rig.Service.SwitchOffForExitAsync();
+            Assert.Empty(rig.Colour.Writes);
+            Assert.Empty(rig.Dimming.Calls);
+        }
+
+        [Fact]
+        public async Task Rule23_QuitDuringAFade_StopsIt_PutsTheColourBack_AndLaterWorkWritesNothing()
+        {
+            var rig = new EyeComfortRig(new EyeComfortTiming(TimeSpan.Zero, TimeSpan.FromMilliseconds(300), Timeout.InfiniteTimeSpan));
+            await rig.StartAsync();
+            var fade = rig.Service.SetEnabledAsync(true); // soft: about 3 seconds
+            await Task.Delay(500);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await rig.Service.SwitchOffForExitAsync();
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1.5), $"took {clock.Elapsed}");
+            await fade;
+
+            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
+            Assert.Equal(Neutral, rig.GainsOf(ScreenB));
+            Assert.DoesNotContain(Warm60, rig.Colour.WritesTo(ScreenA)); // the fade never got there
+            Assert.False(rig.Settings.Enabled);
+
+            int writes = rig.Colour.Writes.Count;
+            rig.Service.CheckNow();
+            rig.Service.Toggle();
+            rig.Settings.SetWarmth(100);
+            await Task.Delay(100);
+            await rig.SettleAsync();
+            Assert.Equal(writes, rig.Colour.Writes.Count);
+            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
+            Assert.False(rig.Settings.Enabled);
+        }
+
+        [Fact]
+        public async Task Rule24_AfterAShutdownWhileOn_TheNextStartIsOff()
+        {
+            var rig = await StartedRig();
+            await rig.Service.SetEnabledAsync(true);
+            await rig.Service.SwitchOffForExitAsync();
+
+            var again = rig.Restart();
+            await again.StartAsync();
+
+            Assert.False(again.Service.IsEnabled);
+            Assert.Equal(Neutral, again.GainsOf(ScreenA));
+            Assert.Empty(again.Colour.Writes); // nothing left to do
+        }
+
+        [Fact]
+        public async Task Rule24_EvenWhenSavedAsOn_AStartIsOff()
+        {
+            var store = new JsonStore();
+            new EyeComfortSettings(store).SetEnabled(true); // e.g. saved by the previous version of the app
+            var rig = new EyeComfortRig(store: store);
+
+            await rig.StartAsync();
+
+            Assert.False(rig.Service.IsEnabled);
+            Assert.False(new EyeComfortSettings(store).Enabled);
+            Assert.Empty(rig.Colour.Writes);
+            Assert.Null(rig.Target.EyeComfortPercentFor(A));
+        }
+
+        [Fact]
+        public void Rule24_TheBrightnessScheduleIsNotKeptAway_BeforeTheStart()
+        {
+            var rig = new EyeComfortRig();
+            rig.Settings.SetEnabled(true); // on when the PC lost power
+            rig.Settings.SaveOriginal(A, SavedScreen.From(Neutral, 70));
+
+            _ = rig.Service; // created, not started yet: the brightness schedule may already run
+
+            Assert.Null(rig.Target.EyeComfortPercentFor(A));
+        }
+
+        [Fact]
+        public async Task Rule25_Crash_TheNextStartPutsTheNormalColourBack_AndIsOff()
+        {
+            var rig = await StartedRig();
+            await rig.Service.SetEnabledAsync(true);
+            // The app dies here (crash, power gone): no exit restore. The monitors keep the warm colour.
             Assert.Equal(Warm60, rig.GainsOf(ScreenA));
 
             var again = rig.Restart();
             await again.StartAsync();
-            Assert.Equal(Warm60, again.GainsOf(ScreenA)); // not warmed a second time
 
-            await again.Service.SetEnabledAsync(false);
+            Assert.False(again.Service.IsEnabled);
             Assert.Equal(Neutral, again.GainsOf(ScreenA));
+            Assert.Equal(Neutral, again.GainsOf(ScreenB));
+            Assert.Equal(70, again.Dimming.LastFor(A)); // the brightness from before Oogrust
+            Assert.Empty(again.Settings.SavedScreenIds);
         }
 
         [Fact]
-        public async Task Rule05_CrashWhileGoingOff_TheColourIsPutBackOnTheNextStart()
+        public async Task Rule25_CrashWhileGoingOff_TheColourIsPutBackOnTheNextStart()
         {
             var rig = await StartedRig();
             await rig.Service.SetEnabledAsync(true);
@@ -169,18 +284,121 @@ namespace OledProtect.Tests.Features.EyeComfort
         }
 
         [Fact]
-        public async Task Rule05_QuitViaTheMenu_PutsTheNormalColourBack_ButStaysOn()
+        public async Task Rule25_AScreenAwayAtTheStart_GetsItsColourBackWhenItIsThere()
         {
             var rig = await StartedRig();
             await rig.Service.SetEnabledAsync(true);
 
-            await rig.Service.RestoreForExitAsync();
+            var again = rig.Restart();
+            var both = again.Screens.Current;
+            again.Screens.Current = both.Where(s => s.HardwareId != B).ToList(); // still waking up
+            await again.StartAsync();
+            Assert.Equal(Warm60, again.GainsOf(ScreenB));
 
-            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
-            Assert.Equal(Neutral, rig.GainsOf(ScreenB));
-            Assert.Equal(70, rig.Dimming.LastFor(A));
-            Assert.True(rig.Settings.Enabled);
-            Assert.Null(rig.Target.EyeComfortPercent); // a screen waking during the quit gets the normal level
+            again.Screens.Current = both;
+            await TickAsync(again);
+            Assert.Equal(Neutral, again.GainsOf(ScreenB));
+            Assert.False(again.Service.IsEnabled);
+        }
+
+        [Fact]
+        public async Task Rule26_StartInsideTheOnTimes_SwitchesOn()
+        {
+            var rig = await StartedRig();
+            rig.Settings.SetSchedule(true, "21:00", "07:00", rig.Now); // 12:00: off
+            await rig.Service.SwitchOffForExitAsync();
+
+            var again = rig.Restart();
+            again.Now = new DateTime(2026, 12, 1, 22, 0, 0);
+            await again.StartAsync();
+
+            Assert.True(again.Service.IsEnabled);
+            Assert.Equal(Warm60, again.GainsOf(ScreenA));
+            Assert.Equal(35, again.Target.EyeComfortPercentFor(A));
+
+            again.Now = new DateTime(2026, 12, 2, 7, 0, 0); // and the end time still switches it off
+            await TickAsync(again);
+            Assert.False(again.Service.IsEnabled);
+            Assert.Equal(Neutral, again.GainsOf(ScreenA));
+        }
+
+        [Fact]
+        public async Task Rule26_StartInsideTheOnTimesAfterACrash_KeepsTheRealColourFromBefore()
+        {
+            var rig = await StartedRig(r => r.Now = new DateTime(2026, 12, 1, 22, 0, 0));
+            rig.Settings.SetSchedule(true, "21:00", "07:00", rig.Now);
+            await rig.SettleAsync();
+            Assert.Equal(Warm60, rig.GainsOf(ScreenA));
+            // Crash: the screens stay warm.
+
+            var again = rig.Restart();
+            again.Now = new DateTime(2026, 12, 1, 23, 0, 0);
+            await again.StartAsync();
+            Assert.True(again.Service.IsEnabled);
+            Assert.Equal(Warm60, again.GainsOf(ScreenA)); // not warmed a second time
+
+            await again.Service.SetEnabledAsync(false);
+            Assert.Equal(Neutral, again.GainsOf(ScreenA));
+        }
+
+        [Fact]
+        public async Task Rule26_StartOutsideTheOnTimes_OrWithTheScheduleOff_IsOff()
+        {
+            var rig = await StartedRig();
+            rig.Settings.SetSchedule(true, "21:00", "07:00", rig.Now);
+            await rig.Service.SwitchOffForExitAsync();
+
+            var outside = rig.Restart();
+            outside.Now = new DateTime(2026, 12, 2, 8, 0, 0);
+            await outside.StartAsync();
+            Assert.False(outside.Service.IsEnabled);
+
+            outside.Settings.SetSchedule(false, "21:00", "07:00", outside.Now);
+            await outside.Service.SwitchOffForExitAsync();
+            var scheduleOff = outside.Restart();
+            scheduleOff.Now = new DateTime(2026, 12, 2, 22, 0, 0);
+            await scheduleOff.StartAsync();
+            Assert.False(scheduleOff.Service.IsEnabled);
+        }
+
+        [Fact]
+        public void Rule26_StartsOn_OnlyInsideTheWindow()
+        {
+            var start = new TimeOnly(21, 0);
+            var end = new TimeOnly(7, 0);
+            Assert.True(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 22, 0, 0), start, end));
+            Assert.True(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 3, 0, 0), start, end));
+            Assert.True(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 21, 0, 0), start, end));
+            Assert.False(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 7, 0, 0), start, end));
+            Assert.False(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 12, 0, 0), start, end));
+            Assert.False(EyeComfortSchedule.StartsOn(new DateTime(2026, 12, 1, 12, 0, 0), start, start)); // no window
+        }
+
+        [Fact]
+        public async Task Rule27_ScreensGoingOffAndComingBack_LeaveOogrustOn()
+        {
+            var rig = await StartedRig();
+            await rig.Service.SetEnabledAsync(true);
+            var both = rig.Screens.Current;
+
+            rig.Screens.Current = []; // monitors powered off (or the PC in standby)
+            rig.Now = rig.Now.AddHours(8);
+            await TickAsync(rig);
+            Assert.True(rig.Service.IsEnabled);
+
+            rig.Screens.Current = both;
+            await TickAsync(rig);
+            Assert.True(rig.Service.IsEnabled);
+            Assert.True(new EyeComfortSettings(rig.Store).Enabled);
+            Assert.Equal(Warm60, rig.GainsOf(ScreenA));
+            Assert.Contains(A, rig.Settings.SavedScreenIds); // still knows the colour to go back to
+        }
+
+        [Fact]
+        public void Rule27_SleepIsNotAReasonToQuit()
+        {
+            // Only these end the app (and so switch Oogrust off); standby and screens powering off are not among them.
+            Assert.Equal(["Menu", "SessionEnding", "AppExit"], Enum.GetNames<QuitReason>());
         }
 
         // ===== Instellingen =====
@@ -592,33 +810,6 @@ namespace OledProtect.Tests.Features.EyeComfort
         }
 
         [Fact]
-        public async Task Rule05_QuitDuringAFade_StopsIt_PutsTheColourBack_AndLaterWorkWritesNothing()
-        {
-            var rig = new EyeComfortRig(new EyeComfortTiming(TimeSpan.Zero, TimeSpan.FromMilliseconds(300), Timeout.InfiniteTimeSpan));
-            await rig.StartAsync();
-            var fade = rig.Service.SetEnabledAsync(true); // soft: about 3 seconds
-            await Task.Delay(500);
-
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            await rig.Service.RestoreForExitAsync();
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1.5), $"took {clock.Elapsed}");
-            await fade;
-
-            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
-            Assert.Equal(Neutral, rig.GainsOf(ScreenB));
-            Assert.DoesNotContain(Warm60, rig.Colour.WritesTo(ScreenA)); // the fade never got there
-
-            int writes = rig.Colour.Writes.Count;
-            rig.Service.CheckNow();
-            rig.Service.Toggle();
-            rig.Settings.SetWarmth(100);
-            await Task.Delay(100);
-            await rig.SettleAsync();
-            Assert.Equal(writes, rig.Colour.Writes.Count);
-            Assert.Equal(Neutral, rig.GainsOf(ScreenA));
-        }
-
-        [Fact]
         public async Task Rule10_Soft_TakesAboutThreeSeconds_EvenWithSlowDdcWrites()
         {
             var rig = new EyeComfortRig(new EyeComfortTiming(TimeSpan.Zero, EyeComfortFade.SoftStepDelay, Timeout.InfiniteTimeSpan));
@@ -701,7 +892,7 @@ namespace OledProtect.Tests.Features.EyeComfort
             rig.Settings.SetSchedule(true, "21:00", "07:00", rig.Now);
             await rig.SettleAsync();
             Assert.True(rig.Service.IsEnabled);
-            // The app is closed at night (the screens stay warm) and started again at 08:00.
+            // The app crashes at night (the screens stay warm) and is started again at 08:00.
 
             var again = rig.Restart();
             again.Now = new DateTime(2026, 12, 2, 8, 0, 0);
@@ -729,10 +920,10 @@ namespace OledProtect.Tests.Features.EyeComfort
         }
 
         [Fact]
-        public void Rule11_TheBrightnessScheduleIsToldToKeepAway_AsSoonAsOogrustExists()
+        public void Rule11_26_TheBrightnessScheduleIsToldToKeepAway_AsSoonAsOogrustExists()
         {
-            var rig = new EyeComfortRig();
-            rig.Settings.SetEnabled(true); // left on at the last quit
+            var rig = new EyeComfortRig { Now = new DateTime(2026, 12, 1, 22, 0, 0) };
+            rig.Settings.SetSchedule(true, "21:00", "07:00", rig.Now); // a start inside the on-times
             rig.Settings.SaveOriginal(A, SavedScreen.From(Neutral, 70));
 
             _ = rig.Service; // created, not started yet: the brightness schedule may already run

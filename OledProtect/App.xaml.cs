@@ -12,8 +12,9 @@ namespace OledProtect
         {
             base.OnStartup(e);
 
-            // Logoff/shutdown: restore the monitors while Windows still gives us time.
-            SessionEnding += (_, _) => _host?.ShutdownApp();
+            // Shutdown, restart or sign-out (WM_QUERYENDSESSION): Oogrust off and the monitors restored while Windows
+            // still waits for us. Sleep/standby does not raise this, so it leaves Oogrust alone (rule 27).
+            SessionEnding += (_, _) => _host?.ShutdownApp(QuitReason.SessionEnding);
 
             _host = new ApplicationBootstrapper(e.Args);
             _host.Initialize();
@@ -23,7 +24,7 @@ namespace OledProtect
         {
             if (_host is { } host)
             {
-                host.ShutdownApp();
+                host.ShutdownApp(QuitReason.AppExit);
                 host.Dispose();
             }
 

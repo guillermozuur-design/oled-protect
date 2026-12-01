@@ -7,11 +7,16 @@
 #define RepoUrl      "https://github.com/guillermozuur-design/oled-protect"
 ; Named mutex held by the running app (ApplicationInstanceManager); must match the app.
 #define InstanceLock "OledProtect-Mutex"
-; HKCU autostart entry; the app's own "start with Windows" toggle writes the same value.
+; HKCU autostart entry. Setup writes this value; the app turns it into a logon task at its first start and only
+; falls back to the value itself when Task Scheduler refuses.
 #define RunKey       "Software\Microsoft\Windows\CurrentVersion\Run"
 #define UserData     "{userappdata}\OledProtect"
 #define ProjectDir   "..\OledProtect"
 #define StartupTask  "startup"
+; Task Scheduler logon task the app creates for "start with Windows" (ScheduledLogonTask.NameFor): one per
+; Windows account, so the user name is part of it. {username} is expanded in the uninstall run entry; the code section uses
+; ExpandConstant. Setup and uninstall run as that user (PrivilegesRequired=lowest).
+#define AutostartTaskName "OLED Protect - {username}"
 ; Until version 3 the app was called "OLED Space Sleeper": an update moves everything over to the new name.
 #define FormerName   "OLED Space Sleeper"
 #define FormerLock   "OLED-Sleeper-Mutex"
@@ -102,6 +107,10 @@ Root: HKCU; Subkey: "{#RunKey}"; ValueName: "{#AppName}"; ValueType: string; Val
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: postinstall nowait skipifsilent
 
+[UninstallRun]
+; The logon task made by the app (rule 30). A missing task only gives a non-zero exit code, which is ignored.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#AutostartTaskName}"" /F"; Flags: runhidden; RunOnceId: "DeleteAutostartTask"
+
 [Code]
 var
   RuntimeDownloadPage: TDownloadWizardPage;
@@ -123,6 +132,32 @@ begin
     Log('Run value "' + ValueName + '" removed.')
   else
     Log('Run value "' + ValueName + '" could not be removed.');
+end;
+
+{ ---------- sign-in autostart (Task Scheduler logon task, made by the app) ---------- }
+
+// Runs schtasks.exe hidden; True when it ran and returned 0.
+function RunSchtasks(Params: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function HasAutostartTask(): Boolean;
+begin
+  Result := RunSchtasks(ExpandConstant('/Query /TN "{#AutostartTaskName}"'));
+end;
+
+// Removes this user's logon task when it is there; a missing task is not an error.
+procedure ClearAutostartTask();
+begin
+  if not HasAutostartTask() then
+    Exit;
+  if RunSchtasks(ExpandConstant('/Delete /TN "{#AutostartTaskName}" /F')) then
+    Log(ExpandConstant('Logon task "{#AutostartTaskName}" removed.'))
+  else
+    Log(ExpandConstant('Logon task "{#AutostartTaskName}" could not be removed.'));
 end;
 
 { ---------- .NET 8 Desktop Runtime ---------- }
@@ -230,8 +265,8 @@ begin
   MoveAwayFromFormerName();
   RuntimeDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
   // Pre-tick the startup task when this user already starts the app at sign-in, under either name
-  // (set by an earlier setup or by the toggle inside the app).
-  if HasRunValue('{#AppName}') or HasRunValue('{#FormerName}') then
+  // (set by an earlier setup or by the toggle inside the app), or through the app's logon task.
+  if HasRunValue('{#AppName}') or HasRunValue('{#FormerName}') or HasAutostartTask() then
     WizardSelectTasks('{#StartupTask}');
 end;
 
@@ -250,10 +285,14 @@ begin
   if Step <> ssInstall then
     Exit;
   // The former name's value starts a program this update removes; [Registry] adds the new value
-  // when the task is ticked, so an unticked task has to clear it here.
+  // when the task is ticked, so an unticked task has to clear it here, and the app's logon task with it.
+  // A ticked task keeps an existing logon task; the app rewrites it from the new Run value at its next start.
   ClearRunValue('{#FormerName}');
   if not WizardIsTaskSelected('{#StartupTask}') then
+  begin
     ClearRunValue('{#AppName}');
+    ClearAutostartTask();
+  end;
 end;
 
 procedure OfferToRemoveUserData();

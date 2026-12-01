@@ -26,13 +26,16 @@ namespace OledProtect.Features.EyeComfort
         /// <summary>The scroll wheel on Helderheid while Oogrust is on (rule 12): changes and saves the Oogrust brightness. Returns the new value.</summary>
         int TurnBrightness(int notches);
 
-        /// <summary>Starts the schedule timer and puts the screens in the remembered state (rule 4).</summary>
+        /// <summary>
+        /// Starts the schedule timer and puts the screens right: off after a start (rule 24), with any colour left
+        /// warm by a crash put back (rule 25), unless the start falls inside the on-times (rule 26).
+        /// </summary>
         void Start();
 
         /// <summary>
-        /// Quitting via the menu (rule 5): every screen gets its normal colour and brightness back, while the on/off
-        /// state stays saved for the next start.
+        /// Quitting, shutting down, restarting or signing out (rule 23): Oogrust is saved as off and every screen gets
+        /// its normal colour and brightness back. Nothing switches it on again until the next start.
         /// </summary>
-        Task RestoreForExitAsync();
+        Task SwitchOffForExitAsync();
     }
 }

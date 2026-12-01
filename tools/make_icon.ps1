@@ -1,4 +1,4 @@
-# Tekent het app-icoon (maansikkel met sterretjes) en schrijft een .ico met PNG-lagen in meerdere formaten.
+﻿# Tekent het app-icoon (schild met vier pixels) en schrijft een .ico met PNG-lagen in meerdere formaten.
 # Gebruik (vanuit de projectroot):  powershell -NoProfile -File tools\make_icon.ps1 OledProtect\Assets\icon.ico
 param([Parameter(Mandatory = $true)][string]$OutFile)
 
@@ -12,40 +12,34 @@ function New-IconPng([int]$s) {
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    # Achtergrond: een donkere, ronde "nachthemel" zodat het icoon ook op een lichte taakbalk leesbaar is.
-    $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        (New-Object System.Drawing.PointF 0, 0), (New-Object System.Drawing.PointF $s, $s),
-        [System.Drawing.Color]::FromArgb(255, 28, 36, 64), [System.Drawing.Color]::FromArgb(255, 8, 10, 20))
-    $pad = [Math]::Max(0.5, $s * 0.03)
-    $g.FillEllipse($bg, $pad, $pad, $s - 2 * $pad, $s - 2 * $pad)
+    # Schild (donker, blauwe rand) met vier pixels: wit, twee blauw en een die "uit" staat.
+    function P([double]$x, [double]$y) { New-Object System.Drawing.PointF ($x * $s / 100), ($y * $s / 100) }
+    $shield = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $shield.AddLine((P 50 4), (P 88 17)); $shield.AddLine((P 88 17), (P 88 47))
+    $shield.AddBezier((P 88 47), (P 88 72), (P 72 88), (P 50 96))
+    $shield.AddBezier((P 50 96), (P 28 88), (P 12 72), (P 12 47))
+    $shield.AddLine((P 12 47), (P 12 17)); $shield.CloseFigure()
+    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 14, 19, 34))), $shield)
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 95, 168, 255)), ([Math]::Max(1.0, $s * 0.05))
+    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($pen, $shield)
 
-    # Maansikkel: grote cirkel min een verschoven cirkel.
-    $moon = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $r = $s * 0.30; $cx = $s * 0.46; $cy = $s * 0.54
-    $moon.AddEllipse($cx - $r, $cy - $r, 2 * $r, 2 * $r)
-    $cut = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $cut.AddEllipse($cx - $r + $s * 0.13, $cy - $r - $s * 0.08, 2 * $r, 2 * $r)
-    $region = New-Object System.Drawing.Region $moon
-    $region.Exclude($cut)
-    $gold = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 243, 212, 140))
-    $g.FillRegion($gold, $region)
-
-    # Sterretjes (vierpuntig), de kleinste valt weg op heel kleine formaten.
-    function Star($x, $y, $size, $color) {
-        $b = New-Object System.Drawing.SolidBrush $color
-        $pts = @(
-            (New-Object System.Drawing.PointF $x, ($y - $size)),
-            (New-Object System.Drawing.PointF ($x + $size * 0.28), ($y - $size * 0.28)),
-            (New-Object System.Drawing.PointF ($x + $size), $y),
-            (New-Object System.Drawing.PointF ($x + $size * 0.28), ($y + $size * 0.28)),
-            (New-Object System.Drawing.PointF $x, ($y + $size)),
-            (New-Object System.Drawing.PointF ($x - $size * 0.28), ($y + $size * 0.28)),
-            (New-Object System.Drawing.PointF ($x - $size), $y),
-            (New-Object System.Drawing.PointF ($x - $size * 0.28), ($y - $size * 0.28)))
-        $g.FillPolygon($b, $pts)
+    function Pixel([double]$x, [double]$y, $color) {
+        $r = $s * 0.03; $px = $x * $s / 100; $py = $y * $s / 100; $w = 17 * $s / 100
+        $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+        if ($s -lt 32) { $path.AddRectangle((New-Object System.Drawing.RectangleF $px, $py, $w, $w)) }
+        else {
+            $d = 2 * $r
+            $path.AddArc($px, $py, $d, $d, 180, 90); $path.AddArc($px + $w - $d, $py, $d, $d, 270, 90)
+            $path.AddArc($px + $w - $d, $py + $w - $d, $d, $d, 0, 90); $path.AddArc($px, $py + $w - $d, $d, $d, 90, 90)
+            $path.CloseFigure()
+        }
+        $g.FillPath((New-Object System.Drawing.SolidBrush $color), $path)
     }
-    Star ($s * 0.72) ($s * 0.30) ($s * 0.13) ([System.Drawing.Color]::FromArgb(255, 210, 225, 255))
-    if ($s -ge 24) { Star ($s * 0.78) ($s * 0.62) ($s * 0.06) ([System.Drawing.Color]::FromArgb(255, 127, 167, 255)) }
+    Pixel 31 30 ([System.Drawing.Color]::FromArgb(255, 232, 238, 248))
+    Pixel 52 30 ([System.Drawing.Color]::FromArgb(255, 95, 168, 255))
+    Pixel 31 51 ([System.Drawing.Color]::FromArgb(255, 95, 168, 255))
+    Pixel 52 51 ([System.Drawing.Color]::FromArgb(255, 42, 51, 80))
 
     $g.Dispose()
     $ms = New-Object System.IO.MemoryStream

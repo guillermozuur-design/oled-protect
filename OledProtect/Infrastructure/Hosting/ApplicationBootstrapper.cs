@@ -20,10 +20,6 @@ namespace OledProtect.Infrastructure.Hosting
     {
         private const string AppTitle = "OLED Protect";
 
-        // How long quitting may block on bringing the screens back. Whatever is left over is picked up
-        // from the stored brightness state on the next launch.
-        private static readonly TimeSpan ScreenRestoreLimit = TimeSpan.FromSeconds(10);
-
         private static readonly string ParagraphBreak = Environment.NewLine + Environment.NewLine;
 
         private readonly ApplicationOptions _options = CommandLineHelper.ParseArguments(args);
@@ -51,11 +47,12 @@ namespace OledProtect.Infrastructure.Hosting
                 Continue(() => LoggingConfigurator.Configure(_root!.DirectoryPath)),
                 Continue(StartupHelper.TakeOverFormerEntry), // autostart entry of the former name
                 ClaimSingleInstance,
+                Continue(StartupHelper.MoveRunValueToTask), // autostart: Run value -> logon task (rule 28)
                 Continue(() => _services = ServiceConfigurator.ConfigureServices(_options, _root!)),
                 // Oogrust is created first: that already tells the brightness schedule to keep away while it is on.
                 Continue(() => _eyeComfort = Resolve<IEyeComfortService>()),
                 Continue(() => (_engine = Resolve<IApplicationOrchestrator>()).Start()),
-                Continue(() => _eyeComfort!.Start()), // Oogrust as it was left
+                Continue(() => _eyeComfort!.Start()), // Oogrust off after a start, unless inside its on-times
                 Continue(() => (_mainWindow = Resolve<IMainWindowService>()).SetupMainWindow()),
                 Continue(AttachTrayIcon),
                 Continue(() => Resolve<TaskbarDimmer>().Start()), // does nothing while the option is off
@@ -70,16 +67,17 @@ namespace OledProtect.Infrastructure.Hosting
             }
         }
 
-        // Safe to call more than once: tray exit, session end and OnExit can all arrive. Only quitting via the menu
-        // (fromMenu) gives the screens their normal colour back from Oogrust (rule 5); otherwise they stay warm
-        // until the next start.
-        public void ShutdownApp(bool fromMenu = false)
+        // Safe to call more than once: tray exit, session end and OnExit can all arrive; the first one decides.
+        // Every one of them switches Oogrust off and gives the screens their normal colour back (Oogrust rule 23).
+        // Sleep/standby and screens powering off never come here (rule 27).
+        public void ShutdownApp(QuitReason reason)
         {
             if (Interlocked.Exchange(ref _stopping, 1) == 1)
                 return;
 
+            Log.Information("Quitting ({Reason}).", reason);
             _mainWindow?.PrepareForShutdown();
-            BringScreensBack(fromMenu);
+            BringScreensBack(QuitPlan.For(reason));
             ReleaseShell();
 
             Log.Information("OLED Protect has exited.");
@@ -124,13 +122,17 @@ namespace OledProtect.Infrastructure.Hosting
 
         private bool ClaimSingleInstance()
         {
-            _gate = new ApplicationInstanceManager(_ui, _process);
+            bool wake = ApplicationInstanceManager.WakesRunningCopy(_options.StartHidden);
+            _gate = new ApplicationInstanceManager(_ui, _process, wake);
             _gate.Initialize();
 
             if (_gate.IsFirstInstance)
                 return true;
 
-            Log.Information("Second copy started: the running one was asked to come forward, this one stops here.");
+            if (wake)
+                Log.Information("Second copy started: the running one was asked to come forward, this one stops here.");
+            else
+                Log.Information("Second hidden copy started (autostart): the running one is left alone, this one stops here.");
             return false;
         }
 
@@ -149,38 +151,35 @@ namespace OledProtect.Infrastructure.Hosting
         {
             bool mayQuit = _pendingEdits?.ConfirmExit() ?? true;
             if (mayQuit)
-                ShutdownApp(fromMenu: true);
+                ShutdownApp(QuitReason.Menu);
             else
                 Log.Information("Quit from tray cancelled; there are unsaved edits.");
         }
 
-        // The restore is pushed onto the thread pool: by the time OnExit runs, the UI dispatcher no longer
-        // pumps messages, so waiting for it on this thread could hang. A second copy never had an engine.
-        private void BringScreensBack(bool fromMenu)
+        // The steps run on the thread pool (see QuitSequence) within one shared budget. On a session end this
+        // runs inside WM_QUERYENDSESSION, so Windows waits for it; the plan keeps that wait under its ~5 s.
+        // Rule 23: Oogrust is saved as off and every screen gets its normal colour back before the engine wakes
+        // dimmed screens, so those wake to the normal brightness, not the Oogrust one. What does not make it in
+        // time is put back on the next start (rule 25). A second copy never had any of these.
+        private void BringScreensBack(QuitPlan plan)
         {
-            // An unconfirmed switch to the TV goes back to the monitors first: the TV may be showing nothing.
-            if (_tvSwitcher is { } tv && !Task.Run(tv.BackToMonitorsIfUnconfirmed).Wait(ScreenRestoreLimit))
-                Log.Warning("Monitors not back from the TV within {Limit}; quitting anyway.", ScreenRestoreLimit);
+            Log.Information("Quitting; returning every screen to its normal state (budget {Budget}).", plan.Budget);
 
-            // Quit via the menu: Oogrust gives every screen its normal colour back; it stays on for the next start.
-            // This runs before the engine wakes dimmed screens, so those wake to the normal brightness, not the
-            // Oogrust one. Logoff, Windows shutting down or OnExit leave the screens warm (rule 5).
-            if (fromMenu && _eyeComfort is { } eyes && !Task.Run(eyes.RestoreForExitAsync).Wait(ScreenRestoreLimit))
-                Log.Warning("Normal colour not back from Oogrust within {Limit}; quitting anyway.", ScreenRestoreLimit);
+            var results = QuitSequence.Run(plan, step => step switch
+            {
+                QuitStep.TvBack when _tvSwitcher is { } tv => () => Task.Run(tv.BackToMonitorsIfUnconfirmed),
+                QuitStep.EyeComfort when _eyeComfort is { } eyes => eyes.SwitchOffForExitAsync,
+                QuitStep.Screens when _engine is { } engine => engine.StopAsync,
+                _ => null,
+            });
 
-            if (_engine is null)
-                return;
-
-            Log.Information("Quitting; returning every screen to its normal state.");
-            Task restore = Task.Run(_engine.StopAsync);
-            Task winner = Task.WhenAny(restore, Task.Delay(ScreenRestoreLimit)).GetAwaiter().GetResult();
-
-            if (winner != restore)
-                Log.Warning("Screens not fully restored within {Limit}; quitting anyway.", ScreenRestoreLimit);
-            else if (restore.Exception is { } trouble)
-                Log.Error(trouble.GetBaseException(), "Restoring the screens failed while quitting.");
-            else if (restore.IsCanceled)
-                Log.Warning("Restoring the screens was cancelled while quitting.");
+            foreach (var result in results)
+            {
+                if (result.Outcome is QuitOutcome.Failed)
+                    Log.Error(result.Failure, "Quit step {Step} failed.", result.Step);
+                else if (result.Outcome is QuitOutcome.TimedOut or QuitOutcome.Skipped)
+                    Log.Warning("Quit step {Step}: {Outcome} (budget {Budget}); quitting anyway.", result.Step, result.Outcome, plan.Budget);
+            }
         }
 
         private void ReleaseShell()

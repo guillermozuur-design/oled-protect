@@ -1,61 +1,55 @@
-using Microsoft.Win32;
+using OledProtect.Infrastructure.Autostart;
+using System.Diagnostics;
 
 namespace OledProtect.Infrastructure.Helpers
 {
-    // "Start with Windows" via the per-user Run key (no admin rights needed).
+    // "Start with Windows" for the tray menu, the settings window and the start-up stages. The work is done by
+    // AutostartService: a Task Scheduler logon task, with the per-user Run key as fallback (rules 28-30).
+    // Both need no admin rights. The portable build points the task at its own exe wherever it is unpacked.
     public static class StartupHelper
     {
-        private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+        // Asking Task Scheduler means a COM round trip; the tray menu and the main window ask on every opening,
+        // on the UI thread. One answer is reused for a few seconds; changing the setting here forgets it.
+        private static readonly TimeSpan AnswerKeptFor = TimeSpan.FromSeconds(5);
 
-        // Value name under the Run key.
-        private const string EntryName = "OLED Protect";
-
-        // Until version 3 the app was called "OLED Space Sleeper"; its entry is taken over once.
-        private const string FormerEntryName = "OLED Space Sleeper";
+        private static readonly AutostartService Autostart = new(new ScheduledLogonTask(), new RunKeyEntries());
+        private static readonly object Gate = new();
+        private static bool _lastAnswer;
+        private static long _answeredAt = long.MinValue;
 
         public static bool IsRunAtStartupEnabled()
         {
-            using var run = Registry.CurrentUser.OpenSubKey(RunKey);
-            return run?.GetValue(EntryName) is not null;
+            lock (Gate)
+            {
+                if (_answeredAt != long.MinValue && Stopwatch.GetElapsedTime(_answeredAt) < AnswerKeptFor)
+                    return _lastAnswer;
+
+                _lastAnswer = Environment.ProcessPath is { Length: > 0 } exe && Autostart.IsEnabledFor(exe);
+                _answeredAt = Stopwatch.GetTimestamp();
+                return _lastAnswer;
+            }
+        }
+
+        public static void SetRunAtStartup(bool enable)
+        {
+            lock (Gate)
+                _answeredAt = long.MinValue;
+
+            if (enable && Environment.ProcessPath is not { Length: > 0 })
+                return;
+            Autostart.SetEnabled(enable, Environment.ProcessPath ?? "");
         }
 
         // Called once at start by the installed build: replaces an autostart entry left by the former name.
         public static void TakeOverFormerEntry()
         {
-#if PORTABLE
-            return;
-#else
-            try
-            {
-                using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-                if (run?.GetValue(FormerEntryName) is null)
-                    return;
-                run.DeleteValue(FormerEntryName, throwOnMissingValue: false);
-                if (run.GetValue(EntryName) is null && Environment.ProcessPath is { Length: > 0 } exe)
-                    run.SetValue(EntryName, "\"" + exe + "\" -h");
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
-            {
-                // Not allowed right now: the old entry simply stays until the next start.
-            }
+#if !PORTABLE
+            if (Environment.ProcessPath is { Length: > 0 } exe)
+                Autostart.TakeOverFormerEntry(exe);
 #endif
         }
 
-        public static void SetRunAtStartup(bool enable)
-        {
-            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (run is null)
-                return;
-
-            if (!enable)
-            {
-                run.DeleteValue(EntryName, throwOnMissingValue: false);
-                return;
-            }
-
-            // -h: start hidden in the tray when launched at sign-in.
-            if (Environment.ProcessPath is { Length: > 0 } exe)
-                run.SetValue(EntryName, "\"" + exe + "\" -h");
-        }
+        // Called once at start (rule 28): an existing Run value becomes a logon task. Never throws.
+        public static void MoveRunValueToTask() => Autostart.MoveRunValueToTask();
     }
 }

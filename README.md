@@ -40,15 +40,20 @@ Beide screensavers lopen over twee schermen naast elkaar als **één panorama**,
 
 ### Altijd bij de hand
 - **Snelmenu** zoals Win+P: houd **Alt** vast en tik **`** (de toets onder Esc), of klik op het pictogram in het
-  systeemvak. Met werkmodus, Oogrust, de screensavers, en **Helderheid**: sta op die rij en draai aan het muiswiel om alle
-  schermen per 5 % lichter of donkerder te zetten (staat Oogrust aan, dan de oogrust-helderheid).
-- **Werkmodus**: alle schermen blijven aan (video, lezen over twee schermen), ook voor een uur.
+  systeemvak. Bovenaan twee aan/uit-rijen, **Werkmodus** en **Oogrust** (één klik zet aan, nog een klik uit; aan =
+  gemarkeerd), daaronder de screensavers en (als er een tv is) TV, en dan **Helderheid**: sta op die rij en draai aan
+  het muiswiel om alle schermen per 5 % lichter of donkerder te zetten (staat Oogrust aan, dan de
+  oogrust-helderheid). Het snelmenu opent op Werkmodus; loslaten kiest alleen als je verder getikt hebt.
+- **Werkmodus**: aan = alle schermen blijven aan (video, lezen over twee schermen), ook voor een uur (dan staat
+  "tot HH:mm" achter de rij); uit = de inbrandbescherming werkt.
 - **Oogrust**: een warmer (minder blauw) en minder fel beeld, prettig voor je ogen. Eén klik in het snelmenu zet
   het aan of uit; warmte, helderheid en zacht overgaan stel je in op het tabblad Oogrust, en het kan vanzelf aan
   op tijden (bijvoorbeeld 21:00 tot 07:00). Het werkt via de monitoren zelf (DDC/CI), dus ook in spellen en video
-  op volledig scherm. Uit zet precies de kleur van daarvoor terug. De tv doet niet mee. **Afsluiten** via het menu
-  zet eerst de normale kleur terug; sluit de app op een andere manier (afmelden, pc uit, crash) terwijl Oogrust
-  aanstaat, dan blijft het beeld warm tot de app weer start.
+  op volledig scherm. Uit zet precies de kleur van daarvoor terug. De tv doet niet mee. Zet je de pc uit, start je
+  hem opnieuw, meld je je af of kies je **Afsluiten**, dan gaat eerst de normale kleur terug en staat Oogrust uit;
+  na het opstarten zet je het zelf weer aan (behalve als je binnen de tijden van "Vanzelf aan op tijden" start).
+  Lukte het terugzetten niet (crash, stroom eraf), dan gebeurt het bij de volgende start. Slaapstand of schermen
+  die uitgaan veranderen niets.
 - **Helderheid op tijden**: één schema voor alle schermen, bijvoorbeeld 08:00 → 80 %, 19:00 → 50 %, 23:00 → 30 %.
 - **Taakbalk dimmen**: staat de muis 5 seconden niet bij de taakbalk, dan wordt die donkerder; je klikt er gewoon
   doorheen. Ga je met de muis naar een taakbalk, dan lichten ze op alle schermen tegelijk op en worden ze ook
@@ -59,7 +64,9 @@ Beide screensavers lopen over twee schermen naast elkaar als **één panorama**,
 - **Alle schermen uit als je weg bent**, behalve het scherm waarop een video speelt.
 - **Apps die het scherm aan houden**: zolang zo'n app openstaat (VLC, Netflix, OBS, Zoom, Teams of een eigen keuze)
   blijft het scherm waarop hij staat aan, of alle schermen.
-- Start verborgen met Windows en staat in het systeemvak.
+- Start verborgen met Windows en staat in het systeemvak. Dat gaat via een taak "OLED Protect - <gebruikersnaam>" in Taakplanner
+  (bij aanmelden, alleen jouw account, geen beheerdersrechten), zodat de app binnen enkele seconden draait; lukt die
+  taak niet, dan via de Run-lijst. Een oude Run-regel wordt bij de eerste start omgezet in de taak.
 
 ### Privacy
 Alles blijft op je pc, in `%APPDATA%\OledProtect`, met deze uitzonderingen zolang er vliegtuigen in beeld zijn (de

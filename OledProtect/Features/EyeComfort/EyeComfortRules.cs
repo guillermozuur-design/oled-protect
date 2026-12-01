@@ -74,6 +74,12 @@ namespace OledProtect.Features.EyeComfort
             start != end && (start < end ? now >= start && now < end : now >= start || now < end);
 
         /// <summary>
+        /// Rule 26: whether Oogrust starts on when the app starts at <paramref name="now"/> with the schedule on:
+        /// only inside the window (rule 24: otherwise it always starts off).
+        /// </summary>
+        public static bool StartsOn(DateTime now, TimeOnly start, TimeOnly end) => IsInside(TimeOnly.FromDateTime(now), start, end);
+
+        /// <summary>
         /// What the schedule asks for now: on/off when an edge passed that was not handled yet (or nothing was
         /// handled since the schedule was set), else null (leave it as it is). <paramref name="edge"/> is the edge
         /// to remember as handled.

@@ -5,8 +5,14 @@ namespace OledProtect.Infrastructure.Hosting
 {
     // Single-instance guard built from two named kernel objects: a mutex that marks "a copy is running"
     // and an auto-reset event that a later launch sets to ask the running copy to show itself.
-    public sealed class ApplicationInstanceManager(IDispatcher dispatcher, IApplicationShutdown exit) : IApplicationInstanceManager
+    // wakeRunningCopy: whether a second launch asks the running copy to show its window (see WakesRunningCopy).
+    public sealed class ApplicationInstanceManager(IDispatcher dispatcher, IApplicationShutdown exit, bool wakeRunningCopy = true) : IApplicationInstanceManager
     {
+        // A launch with -h comes from autostart (logon task or Run value). When both are there, or the Run value
+        // could not be removed, the second one starts minutes after sign-in; it must stop silently instead of
+        // popping up the main window (rule 28). A launch by hand (no -h) brings the window forward as always.
+        public static bool WakesRunningCopy(bool startHidden) => !startHidden;
+
         // Kernel object names shared between processes; left unchanged for now (rename planned separately).
         private const string LockName = "OledProtect-Mutex";
         private const string WakeEventName = "OledProtect-ShowWindow";
@@ -62,7 +68,7 @@ namespace OledProtect.Infrastructure.Hosting
         private void HandOverToRunningCopy()
         {
             // The running copy may still be starting and not have created its event yet; then we just leave.
-            if (EventWaitHandle.TryOpenExisting(WakeEventName, out var wake))
+            if (wakeRunningCopy && EventWaitHandle.TryOpenExisting(WakeEventName, out var wake))
             {
                 using (wake)
                     wake.Set();
