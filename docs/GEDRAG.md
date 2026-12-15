@@ -103,3 +103,19 @@ vertraging zit in Windows: programma's in de Run-lijst start Windows bewust late
 29. Lukt het maken van die taak niet, dan valt de app terug op de Run-lijst (zoals nu) en schrijft dat in het log.
 30. Het vinkje "Starten met Windows" (rechtsklikmenu en instellingen) en het verwijderen via de installer werken
     met de taak net zoals nu met de Run-regel.
+
+---
+
+# Taakbalk dimmen: altijd betrouwbaar
+
+Status: **voorstel, wacht op akkoord**. Feedback van 15-12: "het dimmen van de taakbalk werkt niet zo consistent,
+soms dimt hij niet". Gemeten op 15-12 (20 minuten): twee keer bleef de taakbalk van het rechterscherm fel nadat
+dat scherm terugkwam van zwart (18:46 en 18:49, 10 tot 20 s, tot de muis erlangs ging). Oorzaak: de taakbalk
+schoof over de dimlaag heen, en die laag werd alleen bovenaan gelegd op het moment dat het dimmen begon.
+
+31. Zolang een taakbalk gedimd hoort te zijn, ligt de dimlaag erboven. Schuift de taakbalk er toch overheen
+    (scherm terug van zwart of screensaver, Windows-toets, melding, klik), dan is hij binnen 1 seconde weer gedimd.
+32. Draait er een programma op volledig scherm op één scherm, dan dimt alleen de taakbalk van dát scherm niet.
+    De taakbalk op het andere scherm dimt gewoon.
+33. Wat al gold, blijft: na 5 seconden zonder muis bij een taakbalk worden ze donker; de muis bij één taakbalk
+    laat ze allemaal tegelijk oplichten; klikken gaat er gewoon doorheen.

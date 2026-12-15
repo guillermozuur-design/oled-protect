@@ -1,4 +1,4 @@
-using OledProtect.Features.TaskbarDim;
+﻿using OledProtect.Features.TaskbarDim;
 using System.Windows;
 
 namespace OledProtect.Tests.Features.TaskbarDim
@@ -30,6 +30,30 @@ namespace OledProtect.Tests.Features.TaskbarDim
             var second = new Rect(2560, 1392, 2560, 48);
             Assert.True(TaskbarDimRules.IsNearAny(new[] { Bottom, second }, new Point(3000, 1420)));  // on the second screen's
             Assert.False(TaskbarDimRules.IsNearAny(new[] { Bottom, second }, new Point(3000, 600)));  // away from both
+        }
+
+        [Fact]
+        public void Rule31_ADimmedTaskbarThatSlidAboveItsShade_GetsItBackOnTop()
+        {
+            Assert.True(TaskbarDimRules.NeedsRaise(dimmed: true, taskbarAboveShade: true));   // e.g. a screen back from black
+            Assert.False(TaskbarDimRules.NeedsRaise(dimmed: true, taskbarAboveShade: false)); // already fine: nothing to do
+            Assert.False(TaskbarDimRules.NeedsRaise(dimmed: false, taskbarAboveShade: true)); // lit up: the taskbar may be on top
+        }
+
+        [Fact]
+        public void Rule32_FullScreenOnOneScreen_KeepsOnlyThatTaskbarLit()
+        {
+            var right = new Rect(2560, 0, 2560, 1440);
+            Assert.False(TaskbarDimRules.DimsOn(dimAll: true, Monitor, fullScreenMonitor: Monitor)); // the game's screen
+            Assert.True(TaskbarDimRules.DimsOn(dimAll: true, right, fullScreenMonitor: Monitor));    // the other screen dims
+            Assert.True(TaskbarDimRules.DimsOn(dimAll: true, Monitor, fullScreenMonitor: null));
+        }
+
+        [Fact]
+        public void Rule33_WhenTheyAreAllLit_NoScreenDims()
+        {
+            Assert.False(TaskbarDimRules.DimsOn(dimAll: false, Monitor, fullScreenMonitor: null));
+            Assert.False(TaskbarDimRules.DimsOn(dimAll: false, new Rect(2560, 0, 2560, 1440), fullScreenMonitor: Monitor));
         }
 
         [Fact]
