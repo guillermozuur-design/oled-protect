@@ -9,7 +9,7 @@ namespace OledProtect.Tests.Features.TaskbarDim
         private static readonly Rect Bottom = new(0, 1392, 2560, 48);
 
         [Fact]
-        public void DimsOnlyAfterFiveSecondsWithoutTheMouse()
+        public void Rule33_DimsOnlyAfterFiveSecondsWithoutTheMouse()
         {
             var t = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
             Assert.False(TaskbarDimRules.ShouldDim(t, t.AddSeconds(4.9)));
@@ -25,7 +25,7 @@ namespace OledProtect.Tests.Features.TaskbarDim
         }
 
         [Fact]
-        public void MouseAtOneTaskbarCountsForAll()
+        public void Rule33_MouseAtOneTaskbarCountsForAll()
         {
             var second = new Rect(2560, 1392, 2560, 48);
             Assert.True(TaskbarDimRules.IsNearAny(new[] { Bottom, second }, new Point(3000, 1420)));  // on the second screen's
@@ -41,20 +41,18 @@ namespace OledProtect.Tests.Features.TaskbarDim
         }
 
         [Fact]
-        public void Rule32_FullScreenOnOneScreen_KeepsOnlyThatTaskbarLit()
+        public void Rule32_ATaskbarThatAFullScreenProgramCovers_IsNotDimmed()
         {
-            var right = new Rect(2560, 0, 2560, 1440);
-            Assert.False(TaskbarDimRules.DimsOn(dimAll: true, Monitor, fullScreenMonitor: Monitor)); // the game's screen
-            Assert.True(TaskbarDimRules.DimsOn(dimAll: true, right, fullScreenMonitor: Monitor));    // the other screen dims
-            Assert.True(TaskbarDimRules.DimsOn(dimAll: true, Monitor, fullScreenMonitor: null));
+            nint taskbar = 100, game = 200;
+            Assert.True(TaskbarDimRules.IsUncovered(taskbar, windowSeenThere: taskbar));
+            Assert.False(TaskbarDimRules.IsUncovered(taskbar, windowSeenThere: game));  // full screen over it, also when not in front
+            Assert.False(TaskbarDimRules.DimsOn(dimAll: true, taskbarUncovered: false)); // nothing laid over the picture
+            Assert.True(TaskbarDimRules.DimsOn(dimAll: true, taskbarUncovered: true));   // the other screen's taskbar still dims
         }
 
         [Fact]
-        public void Rule33_WhenTheyAreAllLit_NoScreenDims()
-        {
-            Assert.False(TaskbarDimRules.DimsOn(dimAll: false, Monitor, fullScreenMonitor: null));
-            Assert.False(TaskbarDimRules.DimsOn(dimAll: false, new Rect(2560, 0, 2560, 1440), fullScreenMonitor: Monitor));
-        }
+        public void Rule33_WhenTheyAreAllLit_NoTaskbarDims() =>
+            Assert.False(TaskbarDimRules.DimsOn(dimAll: false, taskbarUncovered: true));
 
         [Fact]
         public void HiddenTaskbarIsNotDimmed()

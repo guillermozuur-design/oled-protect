@@ -1,4 +1,5 @@
 ﻿using OledProtect.Storage.Interfaces;
+using Serilog;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -73,11 +74,14 @@ namespace OledProtect.Features.TaskbarDim
         public static bool ShouldDim(DateTime lastNearUtc, DateTime nowUtc) => nowUtc - lastNearUtc >= After;
 
         /// <summary>
-        /// Whether the taskbar on <paramref name="monitor"/> is dimmed: when they all go dark, except on the screen where
-        /// a program runs full screen (rule 32); the taskbar on any other screen still dims.
+        /// Whether one taskbar is dimmed: when they all go dark, but only while that taskbar is really what you see
+        /// there. A game or video full screen on its screen covers it, and then nothing is laid over the picture
+        /// (rule 32), also when you click on another screen. The taskbar on any other screen still dims.
         /// </summary>
-        public static bool DimsOn(bool dimAll, Rect monitor, Rect? fullScreenMonitor) =>
-            dimAll && fullScreenMonitor != monitor;
+        public static bool DimsOn(bool dimAll, bool taskbarUncovered) => dimAll && taskbarUncovered;
+
+        /// <summary>The window seen in the middle of the taskbar belongs to the taskbar itself (not to a program over it).</summary>
+        public static bool IsUncovered(nint taskbar, nint windowSeenThere) => windowSeenThere == taskbar;
 
         /// <summary>
         /// A dimmed taskbar that came to lie above its shade (a screen back from black, the Windows key, a
@@ -90,8 +94,8 @@ namespace OledProtect.Features.TaskbarDim
     /// Lays a dark, see-through strip over every taskbar after <see cref="TaskbarDimRules.After"/> without the
     /// mouse near one, so their icons and clocks wear an OLED screen less. All taskbars move together: the mouse
     /// at any of them lights them all up at once, and they go dark again together. Clicks go straight through.
-    /// A taskbar that slides above its shade gets it back within a tick; a full-screen program only keeps the
-    /// taskbar on its own screen from dimming.
+    /// A taskbar that slides above its shade gets it back within a tick; a taskbar that a full-screen program
+    /// covers is left alone, so nothing darkens the picture.
     /// </summary>
     [ExcludeFromCodeCoverage]
     public sealed class TaskbarDimmer
@@ -130,7 +134,6 @@ namespace OledProtect.Features.TaskbarDim
             GetCursorPos(out var c);
             var cursor = new Point(c.X, c.Y);
             var taskbars = FindTaskbars();
-            Rect? fullScreen = FullScreenMonitor();
 
             foreach (var gone in _shades.Keys.Where(h => !taskbars.ContainsKey(h)).ToList())
             {
@@ -147,11 +150,17 @@ namespace OledProtect.Features.TaskbarDim
                 if (!_shades.TryGetValue(handle, out var entry))
                     entry = (CreateShade(), false);
 
-                bool dim = TaskbarDimRules.DimsOn(dimAll, monitor, fullScreen) && TaskbarDimRules.IsShown(rect, monitor);
+                bool uncovered = TaskbarDimRules.IsUncovered(handle, SeenAt(rect));
+                bool dim = TaskbarDimRules.DimsOn(dimAll, uncovered) && TaskbarDimRules.IsShown(rect, monitor);
 
                 if (dim && !entry.Dimmed) Show(entry.Shade, rect);
                 else if (!dim && entry.Dimmed) Hide(entry.Shade);
-                else if (dim) Place(entry.Shade, rect, topmost: TaskbarDimRules.NeedsRaise(dim, IsAbove(handle, entry.Shade)));
+                else if (dim)
+                {
+                    bool raise = TaskbarDimRules.NeedsRaise(dim, IsAbove(handle, entry.Shade));
+                    if (raise) Log.Debug("Taskbar dim: the taskbar slid above its shade; shade back on top.");
+                    Place(entry.Shade, rect, topmost: raise);
+                }
                 entry.Dimmed = dim;
                 _shades[handle] = entry;
             }
@@ -222,18 +231,15 @@ namespace OledProtect.Features.TaskbarDim
             return found;
         }
 
-        /// <summary>The screen on which the program in front covers everything (a game or video full screen), if any.</summary>
-        private static Rect? FullScreenMonitor()
+        /// <summary>
+        /// The top-level window you see in the middle of the taskbar. The shades are click-through, so hit-testing
+        /// passes them and finds the taskbar, or a full-screen program lying over it.
+        /// </summary>
+        private static nint SeenAt(Rect taskbar)
         {
-            var fg = GetForegroundWindow();
-            if (fg == nint.Zero || !GetWindowRect(fg, out var r)) return null;
-            var cls = new System.Text.StringBuilder(64);
-            GetClassName(fg, cls, cls.Capacity);
-            if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return null; // the desktop itself
-            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfo(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), ref info)) return null;
-            bool covers = r.Left <= info.rcMonitor.Left && r.Top <= info.rcMonitor.Top && r.Right >= info.rcMonitor.Right && r.Bottom >= info.rcMonitor.Bottom;
-            return covers ? ToRect(info.rcMonitor) : null;
+            var middle = new POINT { X = (int)(taskbar.X + taskbar.Width / 2), Y = (int)(taskbar.Y + taskbar.Height / 2) };
+            var h = WindowFromPoint(middle);
+            return h == nint.Zero ? nint.Zero : GetAncestor(h, GA_ROOT);
         }
 
         /// <summary>Whether the taskbar lies above its shade: walking up from the shade, the taskbar is met.</summary>
@@ -257,6 +263,7 @@ namespace OledProtect.Features.TaskbarDim
         private const uint SWP_NOACTIVATE = 0x0010, SWP_NOZORDER = 0x0004;
         private const uint MONITOR_DEFAULTTONEAREST = 2;
         private const uint GW_HWNDPREV = 3;
+        private const uint GA_ROOT = 2;
 
         [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
@@ -268,10 +275,10 @@ namespace OledProtect.Features.TaskbarDim
         [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out RECT rect);
         [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint hwnd, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(nint monitor, ref MONITORINFO info);
-        [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint hwnd, System.Text.StringBuilder name, int max);
         [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] private static extern nint GetWindow(nint hwnd, uint cmd);
+        [DllImport("user32.dll")] private static extern nint WindowFromPoint(POINT point);
+        [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint hWnd, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint hWnd, int index, nint value);
